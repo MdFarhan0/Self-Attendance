@@ -6,7 +6,6 @@ import android.Manifest
 import android.content.Intent
 import android.net.Uri
 import android.provider.Settings
-import android.text.format.DateUtils
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
@@ -27,6 +26,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.DateRange
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
@@ -37,15 +37,19 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
@@ -57,12 +61,21 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import `in`.hridayan.driftly.R
-import `in`.hridayan.driftly.calendarsync.domain.CalendarPreview
-import `in`.hridayan.driftly.calendarsync.domain.model.CalendarEventInstance
+import `in`.hridayan.driftly.calendarsync.domain.SeriesMappingState
 import `in`.hridayan.driftly.calendarsync.domain.model.DeviceCalendar
+import `in`.hridayan.driftly.calendarsync.presentation.components.CalendarSyncFormat
+import `in`.hridayan.driftly.calendarsync.presentation.components.HintText
+import `in`.hridayan.driftly.calendarsync.presentation.components.LoadingRow
+import `in`.hridayan.driftly.calendarsync.presentation.components.MessageCard
+import `in`.hridayan.driftly.calendarsync.presentation.components.SectionHeader
+import `in`.hridayan.driftly.calendarsync.presentation.components.SemesterRangeDialog
+import `in`.hridayan.driftly.calendarsync.presentation.components.SeriesMappingSheet
+import `in`.hridayan.driftly.calendarsync.presentation.components.toComposeColor
 import `in`.hridayan.driftly.calendarsync.presentation.viewmodel.CalendarIntegrationUiState
 import `in`.hridayan.driftly.calendarsync.presentation.viewmodel.CalendarIntegrationViewModel
 import `in`.hridayan.driftly.calendarsync.presentation.viewmodel.LoadState
+import `in`.hridayan.driftly.calendarsync.presentation.viewmodel.SeriesItem
+import `in`.hridayan.driftly.calendarsync.presentation.viewmodel.SeriesOverview
 import `in`.hridayan.driftly.core.common.LocalWeakHaptic
 import `in`.hridayan.driftly.core.presentation.components.card.PillShapedCard
 import `in`.hridayan.driftly.core.presentation.components.card.RoundedCornerCard
@@ -71,6 +84,7 @@ import `in`.hridayan.driftly.settings.presentation.components.scaffold.SettingsS
 import `in`.hridayan.driftly.settings.presentation.components.shape.CardCornerShape
 import `in`.hridayan.driftly.settings.presentation.components.shape.CardCornerShape.getRoundedShape
 import `in`.hridayan.driftly.settings.presentation.components.switch.SettingsSwitch
+import java.time.ZoneId
 
 @Composable
 fun CalendarIntegrationScreen(
@@ -81,6 +95,9 @@ fun CalendarIntegrationScreen(
     val lifecycleOwner = LocalLifecycleOwner.current
     val weakHaptic = LocalWeakHaptic.current
     val state by viewModel.uiState.collectAsState()
+
+    var showSemesterDialog by rememberSaveable { mutableStateOf(false) }
+    var openSeriesKey by rememberSaveable { mutableStateOf<String?>(null) }
 
     val permissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission(),
@@ -160,11 +177,51 @@ fun CalendarIntegrationScreen(
                         },
                         onRetry = viewModel::refresh
                     )
-                    previewSection(state = state, onRefresh = viewModel::refresh)
+                    if (state.calendars is LoadState.Loaded) {
+                        semesterSection(
+                            state = state,
+                            onPick = { showSemesterDialog = true },
+                            onClear = { viewModel.setSemester(null) }
+                        )
+                        seriesSection(
+                            state = state,
+                            onRefresh = viewModel::refresh,
+                            onOpen = {
+                                weakHaptic()
+                                openSeriesKey = it.series.key
+                            }
+                        )
+                    }
                 }
             }
         }
     )
+
+    if (showSemesterDialog) {
+        SemesterRangeDialog(
+            initial = state.semester,
+            onConfirm = {
+                showSemesterDialog = false
+                viewModel.setSemester(it)
+            },
+            onDismiss = { showSemesterDialog = false }
+        )
+    }
+
+    val openItem = openSeriesKey?.let { key ->
+        (state.series as? LoadState.Loaded)?.value?.items?.firstOrNull { it.series.key == key }
+    }
+    if (openItem != null) {
+        SeriesMappingSheet(
+            item = openItem,
+            subjects = state.subjects,
+            onMap = viewModel::mapSeries,
+            onExclude = viewModel::excludeSeries,
+            onClear = viewModel::clearSeriesMapping,
+            onCreate = viewModel::createSubjectAndMap,
+            onDismiss = { openSeriesKey = null }
+        )
+    }
 }
 
 private fun LazyListScope.calendarSection(
@@ -228,46 +285,121 @@ private fun LazyListScope.calendarSection(
     }
 }
 
-private fun LazyListScope.previewSection(
+private fun LazyListScope.semesterSection(
     state: CalendarIntegrationUiState,
-    onRefresh: () -> Unit
+    onPick: () -> Unit,
+    onClear: () -> Unit
 ) {
-    if (state.calendars !is LoadState.Loaded) return
+    item(key = "semester_header") {
+        SectionHeader(text = stringResource(R.string.calendar_sync_semester))
+    }
+    item(key = "semester_row") {
+        val context = LocalContext.current
+        RoundedCornerCard(
+            modifier = Modifier.fillMaxWidth(),
+            roundedCornerShape = CardCornerShape.SINGLE_CARD
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable(onClick = onPick)
+                    .padding(start = 20.dp, end = 10.dp, top = 15.dp, bottom = 15.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(15.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.DateRange,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary
+                )
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    Text(
+                        text = stringResource(R.string.calendar_sync_semester_dates),
+                        style = MaterialTheme.typography.bodyLarge,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Text(
+                        text = state.semester?.let { CalendarSyncFormat.semester(context, it) }
+                            ?: pluralStringResource(
+                                R.plurals.calendar_sync_semester_not_set,
+                                state.defaultWindowDays.toInt(),
+                                state.defaultWindowDays.toInt()
+                            ),
+                        style = MaterialTheme.typography.bodySmall,
+                        modifier = Modifier.alpha(0.6f)
+                    )
+                }
+                if (state.semester != null) {
+                    TextButton(onClick = onClear) {
+                        Text(stringResource(R.string.calendar_sync_clear))
+                    }
+                }
+            }
+        }
+    }
+    item(key = "semester_hint") {
+        HintText(
+            text = stringResource(R.string.calendar_sync_semester_hint),
+            modifier = Modifier.padding(start = 25.dp, end = 25.dp, top = 10.dp)
+        )
+    }
+}
 
-    item(key = "preview_header") {
+private fun LazyListScope.seriesSection(
+    state: CalendarIntegrationUiState,
+    onRefresh: () -> Unit,
+    onOpen: (SeriesItem) -> Unit
+) {
+    item(key = "series_header") {
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically
         ) {
             SectionHeader(
-                text = pluralStringResource(
-                    R.plurals.calendar_sync_upcoming,
-                    state.previewWindowDays.toInt(),
-                    state.previewWindowDays.toInt()
-                ),
+                text = stringResource(R.string.calendar_sync_events),
                 modifier = Modifier.weight(1f)
             )
             IconButton(
                 onClick = onRefresh,
+                enabled = !state.isRefreshing,
                 modifier = Modifier.padding(top = 20.dp, end = 10.dp)
             ) {
-                Icon(
-                    imageVector = Icons.Rounded.Refresh,
-                    contentDescription = stringResource(R.string.calendar_sync_refresh),
-                    tint = MaterialTheme.colorScheme.primary
-                )
+                if (state.isRefreshing) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(20.dp),
+                        strokeWidth = 2.dp
+                    )
+                } else {
+                    Icon(
+                        imageVector = Icons.Rounded.Refresh,
+                        contentDescription = stringResource(R.string.calendar_sync_refresh),
+                        tint = MaterialTheme.colorScheme.primary
+                    )
+                }
             }
         }
     }
 
-    when (val preview = state.preview) {
-        LoadState.Idle -> item(key = "preview_idle") {
+    if (state.refreshFailed) {
+        item(key = "series_refresh_failed") {
+            HintText(
+                text = stringResource(R.string.calendar_sync_refresh_failed),
+                modifier = Modifier.padding(start = 25.dp, end = 25.dp, bottom = 10.dp)
+            )
+        }
+    }
+
+    when (val series = state.series) {
+        LoadState.Idle -> item(key = "series_idle") {
             MessageCard(text = stringResource(R.string.calendar_sync_select_calendar_first))
         }
 
-        LoadState.Loading -> item(key = "preview_loading") { LoadingRow() }
+        LoadState.Loading -> item(key = "series_loading") { LoadingRow() }
 
-        LoadState.Failed -> item(key = "preview_error") {
+        LoadState.Failed -> item(key = "series_error") {
             MessageCard(
                 text = stringResource(R.string.calendar_sync_read_error),
                 actionLabel = stringResource(R.string.calendar_sync_retry),
@@ -275,11 +407,7 @@ private fun LazyListScope.previewSection(
             )
         }
 
-        is LoadState.Loaded -> previewItems(
-            preview = preview.value,
-            calendarColors = (state.calendars as LoadState.Loaded).value
-                .associate { it.id to it.color }
-        )
+        is LoadState.Loaded -> seriesItems(series.value, onOpen)
     }
 
     item(key = "preview_only_note") {
@@ -290,32 +418,58 @@ private fun LazyListScope.previewSection(
     }
 }
 
-private fun LazyListScope.previewItems(
-    preview: CalendarPreview,
-    calendarColors: Map<Long, Int?>
+private fun LazyListScope.seriesItems(
+    overview: SeriesOverview,
+    onOpen: (SeriesItem) -> Unit
 ) {
-    if (preview.events.isEmpty()) {
-        item(key = "preview_empty") {
+    if (overview.items.isEmpty()) {
+        item(key = "series_empty") {
             MessageCard(text = stringResource(R.string.calendar_sync_no_events))
         }
     } else {
-        itemsIndexed(items = preview.events) { index, event ->
-            EventRow(
-                event = event,
-                color = calendarColors[event.calendarId],
-                shape = getRoundedShape(index, preview.events.size)
+        item(key = "series_summary") {
+            HintText(
+                text = stringResource(R.string.calendar_sync_events_hint) + "\n\n" +
+                        if (overview.unmappedCount > 0) {
+                            pluralStringResource(
+                                R.plurals.calendar_sync_unmapped_count,
+                                overview.unmappedCount,
+                                overview.unmappedCount
+                            )
+                        } else {
+                            stringResource(R.string.calendar_sync_all_mapped)
+                        },
+                modifier = Modifier.padding(start = 25.dp, end = 25.dp, bottom = 10.dp)
+            )
+        }
+        itemsIndexed(
+            items = overview.items,
+            key = { _, item -> "series_${item.series.key}" }
+        ) { index, item ->
+            SeriesRow(
+                item = item,
+                shape = getRoundedShape(index, overview.items.size),
+                onClick = { onOpen(item) }
             )
         }
     }
 
-    val notes = buildList {
-        if (preview.hiddenAllDayCount > 0) add(R.plurals.calendar_sync_hidden_all_day to preview.hiddenAllDayCount)
-        if (preview.isTruncated) add(R.plurals.calendar_sync_truncated to preview.events.size)
-    }
-    notes.forEach { (resId, count) ->
-        item(key = "preview_note_$resId") {
+    if (overview.hiddenAllDayCount > 0) {
+        item(key = "series_hidden_all_day") {
             HintText(
-                text = pluralStringResource(resId, count, count),
+                text = pluralStringResource(
+                    R.plurals.calendar_sync_hidden_all_day,
+                    overview.hiddenAllDayCount,
+                    overview.hiddenAllDayCount
+                ),
+                modifier = Modifier.padding(start = 25.dp, end = 25.dp, top = 10.dp)
+            )
+        }
+    }
+    if (overview.usesTitleIdentity) {
+        item(key = "series_title_identity") {
+            HintText(
+                text = stringResource(R.string.calendar_sync_title_identity),
                 modifier = Modifier.padding(start = 25.dp, end = 25.dp, top = 10.dp)
             )
         }
@@ -445,19 +599,44 @@ private fun CalendarRow(
 }
 
 @Composable
-private fun EventRow(
-    event: CalendarEventInstance,
-    color: Int?,
-    shape: RoundedCornerShape
+private fun SeriesRow(
+    item: SeriesItem,
+    shape: RoundedCornerShape,
+    onClick: () -> Unit
 ) {
     val context = LocalContext.current
-    val timeRange = DateUtils.formatDateRange(
-        context,
-        event.beginMillis,
-        event.endMillis,
-        DateUtils.FORMAT_SHOW_DATE or DateUtils.FORMAT_SHOW_WEEKDAY or
-                DateUtils.FORMAT_SHOW_TIME or DateUtils.FORMAT_ABBREV_ALL
-    )
+    val series = item.series
+    val zone = remember { ZoneId.systemDefault() }
+
+    val (pattern, moreSlots) = remember(series.key, series.occurrences) {
+        CalendarSyncFormat.pattern(context, series, zone)
+    }
+    val next = remember(series.key, series.occurrences) {
+        series.nextOccurrence(System.currentTimeMillis())
+    }
+
+    val (statusText, statusColor) = when (val mapping = item.mapping) {
+        is SeriesMappingState.Mapped ->
+            stringResource(R.string.calendar_sync_status_mapped, mapping.subject.name) to
+                    MaterialTheme.colorScheme.primary
+
+        SeriesMappingState.Excluded ->
+            stringResource(R.string.calendar_sync_status_excluded) to
+                    MaterialTheme.colorScheme.onSurfaceVariant
+
+        is SeriesMappingState.Unmapped -> when {
+            mapping.suggestion != null ->
+                stringResource(R.string.calendar_sync_status_suggested, mapping.suggestion.name) to
+                        MaterialTheme.colorScheme.tertiary
+
+            mapping.subjectDeleted ->
+                stringResource(R.string.calendar_sync_status_subject_deleted) to
+                        MaterialTheme.colorScheme.error
+
+            else -> stringResource(R.string.calendar_sync_status_unmapped) to
+                    MaterialTheme.colorScheme.error
+        }
+    }
 
     RoundedCornerCard(
         modifier = Modifier.fillMaxWidth(),
@@ -466,109 +645,53 @@ private fun EventRow(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 20.dp, vertical = 12.dp),
+                .clickable(onClick = onClick)
+                .padding(horizontal = 20.dp, vertical = 12.dp)
+                .alpha(if (item.mapping == SeriesMappingState.Excluded) 0.55f else 1f),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(15.dp)
         ) {
             Box(
                 modifier = Modifier
                     .width(4.dp)
-                    .height(40.dp)
+                    .height(48.dp)
                     .clip(RoundedCornerShape(2.dp))
-                    .background(color.toComposeColor())
+                    .background(item.calendarColor.toComposeColor())
             )
             Column(
                 modifier = Modifier.weight(1f),
                 verticalArrangement = Arrangement.spacedBy(3.dp)
             ) {
                 Text(
-                    text = event.title.ifBlank { stringResource(R.string.calendar_sync_untitled) },
+                    text = series.title.ifBlank { stringResource(R.string.calendar_sync_untitled) },
                     style = MaterialTheme.typography.bodyLarge,
                     fontWeight = FontWeight.Bold
                 )
                 Text(
-                    text = timeRange,
+                    text = if (moreSlots > 0) {
+                        pattern + " " + pluralStringResource(R.plurals.calendar_sync_more_times, moreSlots, moreSlots)
+                    } else pattern,
                     style = MaterialTheme.typography.bodySmall,
                     modifier = Modifier.alpha(0.7f)
                 )
-                event.location?.let {
-                    Text(
-                        text = it,
-                        style = MaterialTheme.typography.bodySmall,
-                        modifier = Modifier.alpha(0.6f)
-                    )
-                }
-            }
-            if (event.isRecurring) {
                 Text(
-                    text = stringResource(R.string.calendar_sync_repeats),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.primary
+                    text = pluralStringResource(
+                        R.plurals.calendar_sync_occurrences,
+                        series.occurrences.size,
+                        series.occurrences.size
+                    ) + " · " + (next?.let {
+                        stringResource(R.string.calendar_sync_next, CalendarSyncFormat.shortDate(context, it.beginMillis))
+                    } ?: stringResource(R.string.calendar_sync_no_upcoming)),
+                    style = MaterialTheme.typography.bodySmall,
+                    modifier = Modifier.alpha(0.6f)
+                )
+                Text(
+                    text = statusText,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = statusColor,
+                    fontWeight = FontWeight.Bold
                 )
             }
         }
     }
 }
-
-@Composable
-private fun SectionHeader(text: String, modifier: Modifier = Modifier) {
-    Text(
-        text = text,
-        style = MaterialTheme.typography.labelLarge,
-        color = MaterialTheme.colorScheme.primary,
-        modifier = modifier.padding(start = 20.dp, end = 20.dp, top = 30.dp, bottom = 10.dp)
-    )
-}
-
-@Composable
-private fun HintText(text: String, modifier: Modifier = Modifier) {
-    Text(
-        text = text,
-        style = MaterialTheme.typography.bodySmall,
-        modifier = modifier.alpha(0.7f)
-    )
-}
-
-@Composable
-private fun MessageCard(
-    text: String,
-    actionLabel: String? = null,
-    onAction: () -> Unit = {}
-) {
-    RoundedCornerCard(
-        modifier = Modifier.fillMaxWidth(),
-        roundedCornerShape = CardCornerShape.SINGLE_CARD
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 20.dp, vertical = 15.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Text(
-                text = text,
-                style = MaterialTheme.typography.bodyMedium,
-                modifier = Modifier.weight(1f)
-            )
-            if (actionLabel != null) {
-                OutlinedButton(onClick = onAction) { Text(actionLabel) }
-            }
-        }
-    }
-}
-
-@Composable
-private fun LoadingRow() {
-    Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(20.dp),
-        contentAlignment = Alignment.Center
-    ) {
-        CircularProgressIndicator()
-    }
-}
-
-@Composable
-private fun Int?.toComposeColor(): Color =
-    this?.let { Color(it) } ?: MaterialTheme.colorScheme.outline

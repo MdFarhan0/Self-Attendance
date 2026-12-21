@@ -6,6 +6,7 @@ import android.content.Context
 import android.content.pm.PackageManager
 import android.database.Cursor
 import android.provider.CalendarContract.Calendars
+import android.provider.CalendarContract.Events
 import android.provider.CalendarContract.Instances
 import androidx.core.content.ContextCompat
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -14,6 +15,7 @@ import `in`.hridayan.driftly.calendarsync.domain.model.CalendarEventInstance
 import `in`.hridayan.driftly.calendarsync.domain.model.CalendarEventStatus
 import `in`.hridayan.driftly.calendarsync.domain.model.CalendarReadResult
 import `in`.hridayan.driftly.calendarsync.domain.model.DeviceCalendar
+import `in`.hridayan.driftly.calendarsync.domain.model.EventIdentity
 import `in`.hridayan.driftly.calendarsync.domain.repository.DeviceCalendarRepository
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -82,6 +84,59 @@ class DeviceCalendarRepositoryImpl @Inject constructor(
                     buildList { while (cursor.moveToNext()) add(cursor.toEventInstance()) }
                 )
             } ?: CalendarReadResult.Unavailable
+        }
+    }
+
+    override suspend fun getEventIdentities(
+        eventIds: Set<Long>
+    ): CalendarReadResult<Map<Long, EventIdentity>> {
+        if (eventIds.isEmpty()) return CalendarReadResult.Success(emptyMap())
+
+        return readSafely {
+            val identities = mutableMapOf<Long, EventIdentity>()
+            for (chunk in eventIds.chunked(MAX_SQL_ARGS)) {
+                val rows = queryIdentities(chunk, IDENTITY_PROJECTION)
+                    ?: queryIdentitiesWithoutSyncColumns(chunk)
+                    ?: return@readSafely CalendarReadResult.Unavailable
+                rows.forEach { identities[it.eventId] = it }
+            }
+            CalendarReadResult.Success(identities)
+        }
+    }
+
+    /** Some providers may refuse sync columns to non-sync-adapter apps; fall back without them. */
+    private fun queryIdentitiesWithoutSyncColumns(ids: List<Long>): List<EventIdentity>? =
+        queryIdentities(ids, MINIMAL_IDENTITY_PROJECTION)
+
+    private fun queryIdentities(ids: List<Long>, projection: Array<String>): List<EventIdentity>? {
+        val cursor = try {
+            context.contentResolver.query(
+                Events.CONTENT_URI,
+                projection,
+                "${Events._ID} IN (${ids.joinToString(",") { "?" }})",
+                ids.map { it.toString() }.toTypedArray(),
+                null
+            )
+        } catch (e: SecurityException) {
+            if (projection === MINIMAL_IDENTITY_PROJECTION) throw e else return null
+        } catch (_: IllegalArgumentException) {
+            return null
+        } ?: return null
+
+        return cursor.use {
+            buildList {
+                while (it.moveToNext()) {
+                    add(
+                        EventIdentity(
+                            eventId = it.getLong(it.getColumnIndexOrThrow(Events._ID)),
+                            icalUid = it.stringOrNull(Events.UID_2445)?.takeIf(String::isNotBlank),
+                            syncId = it.stringOrNull(Events._SYNC_ID)?.takeIf(String::isNotBlank),
+                            originalSyncId = it.stringOrNull(Events.ORIGINAL_SYNC_ID)?.takeIf(String::isNotBlank),
+                            originalEventId = it.longOrNull(Events.ORIGINAL_ID)
+                        )
+                    )
+                }
+            }
         }
     }
 
@@ -191,5 +246,21 @@ class DeviceCalendarRepositoryImpl @Inject constructor(
             Instances.ORIGINAL_ID,
             Instances.ORIGINAL_INSTANCE_TIME
         )
+
+        val IDENTITY_PROJECTION = arrayOf(
+            Events._ID,
+            Events.UID_2445,
+            Events._SYNC_ID,
+            Events.ORIGINAL_SYNC_ID,
+            Events.ORIGINAL_ID
+        )
+
+        val MINIMAL_IDENTITY_PROJECTION = arrayOf(
+            Events._ID,
+            Events.ORIGINAL_ID
+        )
+
+        /** Stays well under SQLite's bound-parameter limit. */
+        const val MAX_SQL_ARGS = 500
     }
 }

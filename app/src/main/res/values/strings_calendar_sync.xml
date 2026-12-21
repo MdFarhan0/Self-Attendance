@@ -4,11 +4,15 @@
     <string name="des_calendar_sync">Read your class schedule from a device calendar</string>
     <string name="calendar_sync_enable">Use calendar integration</string>
     <string name="calendar_sync_intro">Self Attendance can read events from calendars already on this device, such as a Google Calendar synced to your account. Access is read-only: nothing is written to your calendars, and nothing is uploaded. Your manual timetable keeps working either way.</string>
+
+    <!-- Permission -->
     <string name="calendar_sync_permission_needed_title">Calendar access needed</string>
     <string name="calendar_sync_permission_needed">Allow read access to your calendars to choose which ones to use.</string>
     <string name="calendar_sync_permission_denied">Calendar access was denied. You can allow it in the app\'s system settings.</string>
     <string name="calendar_sync_grant">Allow access</string>
     <string name="calendar_sync_open_app_settings">Open app settings</string>
+
+    <!-- Calendars -->
     <string name="calendar_sync_calendars">Calendars</string>
     <string name="calendar_sync_calendars_hint">Choose only the calendars that contain your classes, for example a dedicated semester calendar.</string>
     <string name="calendar_sync_no_calendars">No calendars found on this device.</string>
@@ -19,22 +23,72 @@
     </plurals>
     <string name="calendar_sync_read_error">Couldn\'t read calendars on this device. Try again.</string>
     <string name="calendar_sync_retry">Retry</string>
-    <plurals name="calendar_sync_upcoming">
-        <item quantity="one">Upcoming events (next %d day)</item>
-        <item quantity="other">Upcoming events (next %d days)</item>
+    <string name="calendar_sync_refresh">Refresh</string>
+    <string name="calendar_sync_refresh_failed">Couldn\'t refresh. Showing the last results that were read.</string>
+
+    <!-- Semester -->
+    <string name="calendar_sync_semester">Semester</string>
+    <string name="calendar_sync_semester_dates">Semester dates</string>
+    <plurals name="calendar_sync_semester_not_set">
+        <item quantity="one">Not set. Showing the next %d day.</item>
+        <item quantity="other">Not set. Showing the next %d days.</item>
     </plurals>
-    <string name="calendar_sync_select_calendar_first">Select a calendar to preview its events.</string>
-    <string name="calendar_sync_no_events">No upcoming timed events in the selected calendars.</string>
+    <string name="calendar_sync_semester_hint">Only events between these dates are used, so classes stop when the semester ends.</string>
+    <string name="calendar_sync_pick_semester">Select semester dates</string>
+    <plurals name="calendar_sync_semester_too_long">
+        <item quantity="one">Choose a range of up to %d day.</item>
+        <item quantity="other">Choose a range of up to %d days.</item>
+    </plurals>
+    <string name="calendar_sync_clear">Clear</string>
+    <string name="calendar_sync_ok">OK</string>
+    <string name="calendar_sync_cancel">Cancel</string>
+
+    <!-- Event series -->
+    <string name="calendar_sync_events">Class events</string>
+    <string name="calendar_sync_events_hint">Tap an event to link it to a subject or exclude it. Several events, such as a lecture and a recitation, can be linked to the same subject.</string>
+    <string name="calendar_sync_select_calendar_first">Select a calendar to see its events.</string>
+    <string name="calendar_sync_no_events">No timed events in the selected calendars for these dates.</string>
+    <plurals name="calendar_sync_unmapped_count">
+        <item quantity="one">%d event isn\'t linked yet</item>
+        <item quantity="other">%d events aren\'t linked yet</item>
+    </plurals>
+    <string name="calendar_sync_all_mapped">Every event is linked or excluded</string>
     <plurals name="calendar_sync_hidden_all_day">
         <item quantity="one">%d all-day event hidden</item>
         <item quantity="other">%d all-day events hidden</item>
     </plurals>
-    <plurals name="calendar_sync_truncated">
-        <item quantity="one">Showing the first %d event</item>
-        <item quantity="other">Showing the first %d events</item>
-    </plurals>
-    <string name="calendar_sync_repeats">Repeats</string>
+    <string name="calendar_sync_title_identity">Some events can only be matched by their title. If you rename one in your calendar, you\'ll need to link it again.</string>
     <string name="calendar_sync_untitled">(No title)</string>
-    <string name="calendar_sync_preview_only">Preview only. Nothing is imported into your timetable yet.</string>
-    <string name="calendar_sync_refresh">Refresh</string>
+    <plurals name="calendar_sync_occurrences">
+        <item quantity="one">%d occurrence</item>
+        <item quantity="other">%d occurrences</item>
+    </plurals>
+    <string name="calendar_sync_next">Next: %s</string>
+    <string name="calendar_sync_no_upcoming">No upcoming occurrences</string>
+    <plurals name="calendar_sync_more_times">
+        <item quantity="one">+%d more time</item>
+        <item quantity="other">+%d more times</item>
+    </plurals>
+    <string name="calendar_sync_status_unmapped">Not linked</string>
+    <string name="calendar_sync_status_suggested">Suggested: %s</string>
+    <string name="calendar_sync_status_mapped">Linked to %s</string>
+    <string name="calendar_sync_status_excluded">Excluded</string>
+    <string name="calendar_sync_status_subject_deleted">Linked subject was deleted</string>
+    <string name="calendar_sync_preview_only">Links are saved, but nothing is imported into your timetable yet.</string>
+
+    <!-- Mapping sheet -->
+    <string name="calendar_sync_use_suggestion">Link to %s</string>
+    <string name="calendar_sync_existing_subjects">Your subjects</string>
+    <string name="calendar_sync_no_subjects">You haven\'t added any subjects yet.</string>
+    <string name="calendar_sync_new_subject">New subject</string>
+    <string name="calendar_sync_new_subject_name">Subject name</string>
+    <string name="calendar_sync_create_and_link">Create and link</string>
+    <string name="calendar_sync_name_empty">Enter a subject name.</string>
+    <string name="calendar_sync_name_exists">A subject named \"%s\" already exists. Choose it above.</string>
+    <string name="calendar_sync_create_confirm_title">Create subject?</string>
+    <string name="calendar_sync_create_confirm">\"%s\" will be added to your subjects, and this event will be linked to it.</string>
+    <string name="calendar_sync_create">Create</string>
+    <string name="calendar_sync_exclude">Exclude</string>
+    <string name="calendar_sync_include">Include again</string>
+    <string name="calendar_sync_unlink">Unlink</string>
 </resources>

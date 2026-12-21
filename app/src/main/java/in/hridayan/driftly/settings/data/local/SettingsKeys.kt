@@ -61,5 +61,9 @@ enum class SettingsKeys(val default: Any?) {
     CALENDAR_INTEGRATION_ENABLED(false),
     // Stable keys of selected device calendars (JSON list). A String default keeps it out of
     // settings backups, since calendar identities are specific to this device's accounts.
-    CALENDAR_SELECTED_CALENDARS("")
+    CALENDAR_SELECTED_CALENDARS(""),
+    // "yyyy-mm-dd/yyyy-mm-dd", or empty for the default upcoming window.
+    CALENDAR_SEMESTER_RANGE(""),
+    // User-confirmed event series decisions (JSON list of SeriesMapping).
+    CALENDAR_SERIES_MAPPINGS("")
 }
