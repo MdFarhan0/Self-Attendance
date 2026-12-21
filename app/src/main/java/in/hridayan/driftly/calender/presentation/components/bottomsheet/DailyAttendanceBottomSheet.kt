@@ -30,6 +30,7 @@ import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.EventBusy
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -212,8 +213,8 @@ fun DailyAttendanceBottomSheet(
                     )
                 }
             } else {
-                // Bottom action buttons: Absent | Present
-                val actionInteractionSources = remember { List(2) { MutableInteractionSource() } }
+                // Bottom action buttons: Absent | Cancelled | Present
+                val actionInteractionSources = remember { List(3) { MutableInteractionSource() } }
 
                 @Suppress("DEPRECATION")
                 ButtonGroup(modifier = Modifier.fillMaxWidth()) {
@@ -257,12 +258,46 @@ fun DailyAttendanceBottomSheet(
                                 sheetState.hide()
                                 onDismiss()
                             }
-                            viewModel.addClassEntry(subjectId, dateString, AttendanceStatus.PRESENT)
+                            viewModel.addClassEntry(subjectId, dateString, AttendanceStatus.CANCELLED)
                         },
                         modifier = Modifier
                             .weight(1f)
                             .animateWidth(actionInteractionSources[1]),
                         interactionSource = actionInteractionSources[1],
+                        shapes = ButtonDefaults.shapes(),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = MaterialTheme.colorScheme.outline,
+                            contentColor = MaterialTheme.colorScheme.surface
+                        )
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.EventBusy,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = stringResource(R.string.cancelled),
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            modifier = Modifier.padding(vertical = 11.dp)
+                        )
+                    }
+
+                    Button(
+                        onClick = {
+                            weakHaptic()
+                            scope.launch {
+                                sheetState.hide()
+                                onDismiss()
+                            }
+                            viewModel.addClassEntry(subjectId, dateString, AttendanceStatus.PRESENT)
+                        },
+                        modifier = Modifier
+                            .weight(1f)
+                            .animateWidth(actionInteractionSources[2]),
+                        interactionSource = actionInteractionSources[2],
                         shapes = ButtonDefaults.shapes(),
                         colors = ButtonDefaults.buttonColors(
                             containerColor = MaterialTheme.colorScheme.primary,
@@ -410,21 +445,25 @@ private fun AttendanceEntryCard(
     modifier: Modifier = Modifier
 ) {
     val isPresent = entry.status == AttendanceStatus.PRESENT
+    val isCancelled = entry.status == AttendanceStatus.CANCELLED
 
-    val containerColor = if (isPresent)
-        MaterialTheme.colorScheme.primaryContainer
-    else
-        MaterialTheme.colorScheme.errorContainer
+    val containerColor = when {
+        isPresent -> MaterialTheme.colorScheme.primaryContainer
+        isCancelled -> MaterialTheme.colorScheme.surfaceContainerHighest
+        else -> MaterialTheme.colorScheme.errorContainer
+    }
 
-    val contentColor = if (isPresent)
-        MaterialTheme.colorScheme.onPrimaryContainer
-    else
-        MaterialTheme.colorScheme.onErrorContainer
+    val contentColor = when {
+        isPresent -> MaterialTheme.colorScheme.onPrimaryContainer
+        isCancelled -> MaterialTheme.colorScheme.onSurfaceVariant
+        else -> MaterialTheme.colorScheme.onErrorContainer
+    }
 
-    val trashColor = if (isPresent)
-        MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.6f)
-    else
-        MaterialTheme.colorScheme.error
+    val trashColor = when {
+        isPresent -> MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.6f)
+        isCancelled -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f)
+        else -> MaterialTheme.colorScheme.error
+    }
 
     Surface(
         modifier = modifier.fillMaxWidth(),
@@ -448,13 +487,21 @@ private fun AttendanceEntryCard(
                     modifier = Modifier.weight(1f)
                 ) {
                     Icon(
-                        imageVector = if (isPresent) Icons.Rounded.Check else Icons.Rounded.Close,
+                        imageVector = when {
+                            isPresent -> Icons.Rounded.Check
+                            isCancelled -> Icons.Rounded.EventBusy
+                            else -> Icons.Rounded.Close
+                        },
                         contentDescription = null,
                         tint = contentColor,
                         modifier = Modifier.size(20.dp)
                     )
                     Text(
-                        text = if (isPresent) "Attended Class $classNumber" else "Bunked Class $classNumber",
+                        text = when {
+                            isPresent -> "Attended Class $classNumber"
+                            isCancelled -> stringResource(R.string.cancelled_class_number, classNumber)
+                            else -> "Bunked Class $classNumber"
+                        },
                         style = MaterialTheme.typography.bodyLarge,
                         fontWeight = FontWeight.Medium,
                         color = contentColor

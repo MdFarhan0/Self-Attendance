@@ -129,6 +129,11 @@ class ClassAlarmReceiver : BroadcastReceiver() {
                 "Missed",
                 createAttendanceIntent(context, subjectId, "MISSED", scheduleId)
             )
+            .addAction(
+                android.R.drawable.ic_menu_close_clear_cancel,
+                context.getString(`in`.hridayan.driftly.R.string.cancelled),
+                createAttendanceIntent(context, subjectId, "CANCELLED", scheduleId)
+            )
 
         val notificationManager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         // Use scheduleId as notification ID to allow multiple simultaneous notifications
@@ -145,7 +150,7 @@ class ClassAlarmReceiver : BroadcastReceiver() {
         }
         return PendingIntent.getBroadcast(
             context,
-            scheduleId * 10 + (if (action == "ATTENDED") 1 else 2), // Unique Request Code
+            scheduleId * 10 + when (action) { "ATTENDED" -> 1; "MISSED" -> 2; else -> 3 }, // Unique Request Code
             intent,
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
         )

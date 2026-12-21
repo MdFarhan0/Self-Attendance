@@ -21,6 +21,10 @@ fun getAttendanceColors(status: AttendanceStatus): AttendanceColors {
             background = MaterialTheme.colorScheme.error,
             foreground = MaterialTheme.colorScheme.errorContainer
         )
+        AttendanceStatus.CANCELLED -> AttendanceColors(
+            background = MaterialTheme.colorScheme.outline,
+            foreground = MaterialTheme.colorScheme.surface
+        )
         AttendanceStatus.UNMARKED -> AttendanceColors(
             background = MaterialTheme.colorScheme.surface,
             foreground = MaterialTheme.colorScheme.onSurface

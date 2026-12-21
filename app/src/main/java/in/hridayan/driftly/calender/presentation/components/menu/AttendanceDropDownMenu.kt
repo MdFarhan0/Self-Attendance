@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.EventBusy
 import androidx.compose.material.icons.rounded.Remove
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -85,6 +86,30 @@ fun AttendanceDropDownMenu(
             onClick = {
                 weakHaptic()
                 onStatusChange(dateString, AttendanceStatus.ABSENT)
+                expandedDateState.value = null
+            }
+        )
+        DropdownMenuItem(
+            modifier = Modifier
+                .padding(top = 5.dp)
+                .clip(MaterialTheme.shapes.extraLarge)
+                .background(MaterialTheme.colorScheme.outline),
+            text = {
+                Text(
+                    text = stringResource(R.string.cancelled),
+                    color = MaterialTheme.colorScheme.surface
+                )
+            },
+            leadingIcon = {
+                Icon(
+                    imageVector = Icons.Rounded.EventBusy,
+                    contentDescription = stringResource(R.string.cancelled),
+                    tint = MaterialTheme.colorScheme.surface
+                )
+            },
+            onClick = {
+                weakHaptic()
+                onStatusChange(dateString, AttendanceStatus.CANCELLED)
                 expandedDateState.value = null
             }
         )

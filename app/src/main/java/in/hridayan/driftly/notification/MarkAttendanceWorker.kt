@@ -38,6 +38,7 @@ class MarkAttendanceWorker(
         val status = when (action) {
             "ATTENDED" -> AttendanceStatus.PRESENT
             "MISSED" -> AttendanceStatus.ABSENT
+            "CANCELLED" -> AttendanceStatus.CANCELLED
             else -> return Result.failure()
         }
 

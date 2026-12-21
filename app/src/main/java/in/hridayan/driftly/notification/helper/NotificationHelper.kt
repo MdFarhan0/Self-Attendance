@@ -114,6 +114,19 @@ object NotificationHelper {
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
         )
 
+        val cancelledIntent = Intent(context, `in`.hridayan.driftly.notification.AttendanceActionReceiver::class.java).apply {
+            putExtra("subjectId", subjectId)
+            putExtra("notificationId", scheduleId)
+            putExtra("action", "CANCELLED")
+            putExtra("date", classDate)
+        }
+        val cancelledPendingIntent = PendingIntent.getBroadcast(
+            context,
+            scheduleId * 10 + 3,
+            cancelledIntent,
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+        )
+
         val notification = NotificationCompat.Builder(context, channelId)
             .setSmallIcon(notificationSmallIcon)
             .setContentTitle(title)
@@ -125,6 +138,7 @@ object NotificationHelper {
             .setContentIntent(pendingIntent)
             .addAction(android.R.drawable.ic_input_add, context.getString(R.string.present), attendedPendingIntent)
             .addAction(android.R.drawable.ic_delete, context.getString(R.string.absent), missedPendingIntent)
+            .addAction(android.R.drawable.ic_menu_close_clear_cancel, context.getString(R.string.cancelled), cancelledPendingIntent)
             .build()
 
         NotificationManagerCompat.from(context).notify(notificationId, notification)
