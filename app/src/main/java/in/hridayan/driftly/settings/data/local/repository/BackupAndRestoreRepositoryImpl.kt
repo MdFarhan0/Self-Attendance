@@ -136,6 +136,11 @@ class BackupAndRestoreRepositoryImpl @Inject constructor(
                 database.calendarSyncDao().deleteAllLinks()
                 database.calendarSyncDao().insertAllLinks(it)
             }
+            // A backup from before calendar links were backed up: the current links point at
+            // subject ids that the restored subjects may reuse for other subjects, so drop them.
+            if (data.subjects != null && data.calendarLinks == null) {
+                database.calendarSyncDao().deleteAllLinks()
+            }
             // Imported calendar classes aren't backed up; they may point at replaced subjects,
             // so clear them and let the next sync rebuild them from the restored links.
             if (data.subjects != null) database.calendarSyncDao().deleteAllSessions()
