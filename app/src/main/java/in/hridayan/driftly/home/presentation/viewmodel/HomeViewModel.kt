@@ -196,6 +196,12 @@ class HomeViewModel @Inject constructor(
         viewModelScope.launch {
             // Cancel notifications first
             ClassNotificationScheduler.cancelNotifications(context, subjectId)
+            // Cancel the subject's class reminders in both alarm systems and remove its
+            // timetable entries; otherwise its reminders keep firing every week.
+            val scheduleIds = classScheduleRepository.getSchedulesForSubject(subjectId).first().map { it.id }
+            scheduleIds.forEach { ClassNotificationScheduler.cancelScheduleNotification(context, it) }
+            TimetableAlarmScheduler.cancelAllAlarmsForSubject(context, scheduleIds)
+            classScheduleRepository.deleteSchedulesForSubject(subjectId)
             subjectRepository.deleteSubject(subjectId)
             onSuccess()
         }
