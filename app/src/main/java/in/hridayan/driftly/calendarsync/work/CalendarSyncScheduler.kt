@@ -23,11 +23,14 @@ object CalendarSyncScheduler {
     internal const val KEY_TRIGGER = "trigger"
     internal const val TRIGGER_CHANGE = "change"
 
-    /** A sync as soon as possible. The worker itself does nothing if integration is off. */
+    /**
+     * A sync as soon as possible. The worker itself does nothing if integration is off. A sync
+     * already running may have read the links before a change, so this one runs after it.
+     */
     fun enqueueSync(context: Context) {
         WorkManager.getInstance(context).enqueueUniqueWork(
             WORK_NOW,
-            ExistingWorkPolicy.KEEP,
+            ExistingWorkPolicy.APPEND_OR_REPLACE,
             OneTimeWorkRequestBuilder<CalendarSyncWorker>().build()
         )
     }

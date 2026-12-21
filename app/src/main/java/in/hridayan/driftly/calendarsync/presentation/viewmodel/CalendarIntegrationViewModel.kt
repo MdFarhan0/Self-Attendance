@@ -275,6 +275,9 @@ class CalendarIntegrationViewModel @Inject constructor(
             syncEngine.saveMapping(SeriesMapping(series.key, series.title, subjectId = subjectId))
             coordinator.refreshReminders()
             countsRefresh.value++
+            // Import the series' classes now, so the next one gets a reminder and is imported
+            // before it ends (classes imported after they end are never auto-marked).
+            coordinator.requestSync()
         }
     }
 
@@ -365,6 +368,7 @@ class CalendarIntegrationViewModel @Inject constructor(
 
             syncEngine.saveMapping(SeriesMapping(series.key, series.title, subjectId = created.id))
             coordinator.refreshReminders()
+            coordinator.requestSync()
             onResult(CreateSubjectResult.Created)
         }
     }
