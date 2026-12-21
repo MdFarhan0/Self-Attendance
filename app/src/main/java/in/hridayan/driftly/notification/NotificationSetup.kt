@@ -87,7 +87,8 @@ object NotificationSetup {
             message = message,
             smallIconResId = android.R.drawable.ic_dialog_info,
             subjectId = subjectId,
-            scheduleId = scheduleId
+            scheduleId = scheduleId,
+            classDate = java.time.LocalDate.now().toString()
         )
     }
 }

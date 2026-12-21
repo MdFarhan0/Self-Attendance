@@ -104,7 +104,8 @@ class TimetableAlarmReceiver : BroadcastReceiver() {
             message = message,
             smallIconResId = iconRes,
             subjectId = subjectId,
-            scheduleId = scheduleId
+            scheduleId = scheduleId,
+            classDate = java.time.LocalDate.now().toString()
         )
     }
 

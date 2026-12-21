@@ -140,6 +140,8 @@ class ClassAlarmReceiver : BroadcastReceiver() {
             putExtra("subjectId", subjectId)
             putExtra("notificationId", scheduleId) // Pass scheduleId to cancel correct notification
             putExtra("action", action)
+            // The class's date, so a late tap still marks the right day.
+            putExtra("date", java.time.LocalDate.now().toString())
         }
         return PendingIntent.getBroadcast(
             context,

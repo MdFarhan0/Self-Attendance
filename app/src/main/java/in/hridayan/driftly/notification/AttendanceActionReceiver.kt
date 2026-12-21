@@ -38,7 +38,8 @@ class AttendanceActionReceiver : BroadcastReceiver() {
         // Mark attendance via background worker
         val workData = workDataOf(
             "subjectId" to subjectId,
-            "action" to action
+            "action" to action,
+            "date" to intent.getStringExtra("date")
         )
 
         val markAttendanceWork = OneTimeWorkRequestBuilder<MarkAttendanceWorker>()

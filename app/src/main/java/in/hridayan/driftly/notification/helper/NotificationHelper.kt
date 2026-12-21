@@ -67,7 +67,9 @@ object NotificationHelper {
         @DrawableRes smallIconResId: Int,
         subjectId: Int,
         scheduleId: Int,
-        priority: Int = NotificationCompat.PRIORITY_HIGH
+        priority: Int = NotificationCompat.PRIORITY_HIGH,
+        /** Date of the class ("yyyy-MM-dd"), so a late tap still marks the right day. */
+        classDate: String? = null
     ) {
         createNotificationChannel(context, channelId, channelName, channelDescription)
 
@@ -90,6 +92,7 @@ object NotificationHelper {
             putExtra("subjectId", subjectId)
             putExtra("notificationId", scheduleId)
             putExtra("action", "ATTENDED")
+            putExtra("date", classDate)
         }
         val attendedPendingIntent = PendingIntent.getBroadcast(
             context,
@@ -102,6 +105,7 @@ object NotificationHelper {
             putExtra("subjectId", subjectId)
             putExtra("notificationId", scheduleId)
             putExtra("action", "MISSED")
+            putExtra("date", classDate)
         }
         val missedPendingIntent = PendingIntent.getBroadcast(
             context,
