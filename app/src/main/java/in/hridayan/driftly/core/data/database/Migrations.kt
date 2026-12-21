@@ -88,3 +88,13 @@ val MIGRATION_12_13 = object : Migration(12, 13) {
         db.execSQL("UPDATE `calendar_sessions` SET `importedAtMillis` = CAST(strftime('%s', 'now') AS INTEGER) * 1000")
     }
 }
+
+/**
+ * Records when a calendar read confirmed each imported class after it ended. Existing classes
+ * start unconfirmed; recent ones are confirmed by the next sync, older ones are never auto-marked.
+ */
+val MIGRATION_13_14 = object : Migration(13, 14) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE `calendar_sessions` ADD COLUMN `confirmedAtMillis` INTEGER NOT NULL DEFAULT 0")
+    }
+}

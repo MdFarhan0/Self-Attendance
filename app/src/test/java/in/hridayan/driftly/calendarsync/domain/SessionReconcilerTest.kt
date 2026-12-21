@@ -33,6 +33,17 @@ class SessionReconcilerTest {
         SessionReconciler.reconcile(emptyList(), sources.toList(), scope, now, zone)
             .inserts.mapIndexed { i, e -> e.copy(id = i + 1L) }
 
+    /** Stored by a sync that ran before the classes ended, so not yet confirmed. */
+    private fun storedBeforeItEnded(vararg sources: SessionSource) =
+        stored(*sources).map { it.copy(confirmedAtMillis = 0) }
+
+    @Test
+    fun classImportedAfterItEndedIsConfirmedByThatRead() {
+        val session = stored(source(at(2027, 1, 13, 9, 10))).single()
+        assertEquals(now, session.confirmedAtMillis)
+        assertEquals(0L, stored(source(at(2027, 1, 20, 9, 10))).single().confirmedAtMillis)
+    }
+
     private fun reconcile(existing: List<CalendarSessionEntity>, desired: List<SessionSource>, s: SyncScope = scope) =
         SessionReconciler.reconcile(existing, desired, s, now, zone)
 
@@ -290,5 +301,55 @@ class SessionReconcilerTest {
         val later = scope.copy(windowStartMillis = at(2027, 1, 15, 0), windowIsSemester = true)
 
         assertTrue(reconcile(existing, emptyList(), later).isEmpty)
+    }
+
+    @Test
+    fun endedClassIsConfirmedOnceByACompleteRead() {
+        // Ended 5 days before "now"; stored before it ended, so unconfirmed.
+        val start = at(2027, 1, 13, 9, 10)
+        val existing = storedBeforeItEnded(source(start))
+
+        val first = reconcile(existing, listOf(source(start)))
+        assertEquals(now, first.updates.single().confirmedAtMillis)
+        // A confirmation alone isn't reported as a change.
+        assertEquals(0, first.changedCount)
+        assertEquals(1, first.confirmedOnlyCount)
+
+        // Confirmed once; the next read with the same data changes nothing.
+        assertTrue(reconcile(apply(existing, first), listOf(source(start))).isEmpty)
+    }
+
+    @Test
+    fun endedClassMissingFromACompleteReadIsConfirmedAsCancelled() {
+        val existing = storedBeforeItEnded(source(at(2027, 1, 13, 9, 10)))
+
+        val changes = reconcile(existing, emptyList())
+
+        val updated = changes.updates.single()
+        assertTrue(updated.cancelled)
+        assertEquals(now, updated.confirmedAtMillis)
+        assertEquals(1, changes.cancelledCount)
+        assertEquals(0, changes.changedCount)
+    }
+
+    @Test
+    fun classesThatHaveNotEndedOrWereNotReadStayUnconfirmed() {
+        val future = stored(source(at(2027, 1, 20, 9, 10)))
+        assertTrue(reconcile(future, listOf(source(at(2027, 1, 20, 9, 10)))).isEmpty)
+
+        // Its calendar wasn't read this time: no confirmation.
+        val ended = storedBeforeItEnded(source(at(2027, 1, 13, 9, 10)))
+        assertTrue(reconcile(ended, emptyList(), scope.copy(readCalendarKeys = emptySet())).isEmpty)
+    }
+
+    @Test
+    fun aMoveAfterConfirmationKeepsTheConfirmation() {
+        val start = at(2027, 1, 13, 9, 10)
+        val confirmed = stored(source(start)).map { it.copy(confirmedAtMillis = now - 60_000) }
+
+        val changes = reconcile(confirmed, listOf(source(start + 30 * 60_000L, key = "t:$start")))
+
+        assertEquals(now - 60_000, changes.updates.single().confirmedAtMillis)
+        assertEquals(1, changes.changedCount)
     }
 }

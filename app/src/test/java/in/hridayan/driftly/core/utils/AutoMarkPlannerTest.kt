@@ -26,11 +26,13 @@ class AutoMarkPlannerTest {
 
     private fun session(
         id: Long, subjectId: Int, date: String, start: String = "09:10", end: String = "10:05",
-        cancelled: Boolean = false, importedAt: Long = millis("2027-01-01", "00:00")
+        cancelled: Boolean = false, importedAt: Long = millis("2027-01-01", "00:00"),
+        confirmedAt: Long = afterEverything
     ) = CalendarSessionEntity(
         id = id, seriesKey = "cal\u001Euid:s$subjectId", occurrenceKey = "t:$id", subjectId = subjectId,
         title = "Fake", startMillis = millis(date, start), endMillis = millis(date, end),
-        date = date, startTime = start, endTime = end, cancelled = cancelled, importedAtMillis = importedAt
+        date = date, startTime = start, endTime = end, cancelled = cancelled, importedAtMillis = importedAt,
+        confirmedAtMillis = confirmedAt
     )
 
     private fun plan(
@@ -38,9 +40,8 @@ class AutoMarkPlannerTest {
         sessions: List<CalendarSessionEntity> = emptyList(),
         subjects: Set<Int> = setOf(1, 2),
         existing: Set<Pair<Int, String>> = emptySet(),
-        lastSync: Long? = afterEverything,
         status: AttendanceStatus = AttendanceStatus.ABSENT
-    ) = planAutoMarks(today, status, subjects, schedules, existing, sessions, lastSync, daysBack = 7)
+    ) = planAutoMarks(today, status, subjects, schedules, existing, sessions, daysBack = 7)
 
     @Test
     fun manualOnlyBehaviourIsUnchanged() {
@@ -90,13 +91,21 @@ class AutoMarkPlannerTest {
     }
 
     @Test
-    fun classNotYetConfirmedByALaterSyncIsLeftForLater() {
-        val friEnd = millis(friday, "10:05")
+    fun classNotYetConfirmedAfterItEndedIsLeftForLater() {
+        val unconfirmed = session(1, 2, friday, confirmedAt = 0)
 
-        assertTrue(plan(sessions = listOf(session(1, 2, friday)), lastSync = friEnd - 1).isEmpty())
-        assertTrue(plan(sessions = listOf(session(1, 2, friday)), lastSync = null).isEmpty())
+        assertTrue(plan(sessions = listOf(unconfirmed)).isEmpty())
         // The unconfirmed class also holds back the subject's overlapping manual class.
-        assertTrue(plan(schedules = listOf(schedule(2, 5)), sessions = listOf(session(1, 2, friday)), lastSync = friEnd - 1).isEmpty())
+        assertTrue(plan(schedules = listOf(schedule(2, 5)), sessions = listOf(unconfirmed)).isEmpty())
+        // A cancelled one waits too.
+        assertTrue(plan(sessions = listOf(session(1, 2, friday, cancelled = true, confirmedAt = 0))).isEmpty())
+    }
+
+    @Test
+    fun anUnconfirmedClassOnlyHoldsBackItsOwnSubject() {
+        val marks = plan(schedules = listOf(schedule(1, 5)), sessions = listOf(session(1, 2, friday, confirmedAt = 0)))
+
+        assertEquals(listOf(1), marks.map { it.subjectId })
     }
 
     @Test

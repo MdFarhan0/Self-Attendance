@@ -38,7 +38,7 @@ class MigrationTest {
         context.deleteDatabase(dbName)
     }
 
-    private fun createVersion11(alsoUpgradeTo12: Boolean = false) {
+    private fun createVersion11(alsoUpgradeTo12: Boolean = false, alsoUpgradeTo13: Boolean = false) {
         val db = SQLiteDatabase.openOrCreateDatabase(context.getDatabasePath(dbName), null)
         db.use {
             // Schema and identity hash of version 11, from Room's generated code.
@@ -65,15 +65,23 @@ class MigrationTest {
                 it.execSQL("INSERT INTO calendar_sessions (seriesKey, occurrenceKey, subjectId, title, location, startMillis, endMillis, date, startTime, endTime, cancelled) VALUES ('cal\u001Euid:fake', 't:1', 1, 'FAKE 101', NULL, 1, 2, '2027-01-11', '09:10', '10:05', 1)")
                 it.version = 12
             }
+
+            if (alsoUpgradeTo13) {
+                // Version 13 as created by MIGRATION_12_13, with its identity hash.
+                it.execSQL("ALTER TABLE `calendar_sessions` ADD COLUMN `importedAtMillis` INTEGER NOT NULL DEFAULT 0")
+                it.execSQL("UPDATE `calendar_sessions` SET `importedAtMillis` = 1234")
+                it.execSQL("INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, '248d0a654d61170c4126331868514d07')")
+                it.version = 13
+            }
         }
     }
 
     @Test
-    fun migrate11To13KeepsDataAndAddsCalendarTables() = runBlocking {
+    fun migrate11To14KeepsDataAndAddsCalendarTables() = runBlocking {
         createVersion11()
 
         val db = Room.databaseBuilder(context, SubjectDatabase::class.java, dbName)
-            .addMigrations(MIGRATION_11_12, MIGRATION_12_13)
+            .addMigrations(MIGRATION_11_12, MIGRATION_12_13, MIGRATION_13_14)
             .build()
         try {
             val subject = db.subjectDao().getAllSubjectsOnce().single()
@@ -102,12 +110,12 @@ class MigrationTest {
     }
 
     @Test
-    fun migrate12To13KeepsImportedClassesAndStampsThemAsImportedNow() = runBlocking {
+    fun migrate12To14KeepsImportedClassesAndStampsThemAsImportedNow() = runBlocking {
         createVersion11(alsoUpgradeTo12 = true)
         val before = System.currentTimeMillis()
 
         val db = Room.databaseBuilder(context, SubjectDatabase::class.java, dbName)
-            .addMigrations(MIGRATION_12_13)
+            .addMigrations(MIGRATION_12_13, MIGRATION_13_14)
             .build()
         try {
             val session = db.calendarSyncDao().getAllSessionsOnce().single()
@@ -115,7 +123,26 @@ class MigrationTest {
             assertEquals(true, session.cancelled)
             // SQLite's clock has 1-second resolution.
             assertTrue(session.importedAtMillis >= before - 1_000)
+            assertEquals(0L, session.confirmedAtMillis)
             assertEquals(1, db.calendarSyncDao().getLinksOnce().single().subjectId)
+            assertEquals("Fake Subject", db.subjectDao().getAllSubjectsOnce().single().subject)
+        } finally {
+            db.close()
+        }
+    }
+
+    @Test
+    fun migrate13To14KeepsImportedClassesUnconfirmed() = runBlocking {
+        createVersion11(alsoUpgradeTo12 = true, alsoUpgradeTo13 = true)
+
+        val db = Room.databaseBuilder(context, SubjectDatabase::class.java, dbName)
+            .addMigrations(MIGRATION_13_14)
+            .build()
+        try {
+            val session = db.calendarSyncDao().getAllSessionsOnce().single()
+            assertEquals("t:1", session.occurrenceKey)
+            assertEquals(1234L, session.importedAtMillis)
+            assertEquals(0L, session.confirmedAtMillis)
             assertEquals("Fake Subject", db.subjectDao().getAllSubjectsOnce().single().subject)
         } finally {
             db.close()

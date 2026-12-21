@@ -52,8 +52,7 @@ suspend fun runAutoHandleUnmarkedDays(
         subjectIds = subjects.map { it.id }.toSet(),
         schedules = classScheduleRepository.getAllSchedulesOnce(),
         existing = attendanceRepository.getAllAttendancesOnce().map { it.subjectId to it.date }.toSet(),
-        sessions = sessions,
-        lastSuccessfulSyncMillis = calendarSyncRepository?.observeSyncStatus()?.first()?.lastSuccessMillis
+        sessions = sessions
     )
 
     if (attendanceToInsert.isNotEmpty()) {
@@ -67,8 +66,9 @@ suspend fun runAutoHandleUnmarkedDays(
  * Without imported calendar classes this matches the original behaviour: every subject with
  * an enabled timetable entry that day gets [status]. With them, the day's classes come from
  * [ScheduleResolver] (imported classes replace or cancel overlapping manual ones), and:
- * - An imported class is used only once a successful sync happened after it ended, so a late
- *   cancellation is seen first; until then that subject's day is left for a later run.
+ * - An imported class is used only once a complete calendar read confirmed it after it ended,
+ *   so a late cancellation is seen first; until then that subject's day is left for a later
+ *   run, and a class that is never confirmed (sync stopped for over a week) is never marked.
  * - An imported class only produces a mark if it was imported before it ended, so linking a
  *   series never backfills marks for its past classes. (It still overrides manual classes.)
  * - A subject whose classes that day were all cancelled in the calendar is marked Cancelled.
@@ -80,7 +80,6 @@ fun planAutoMarks(
     schedules: List<ClassScheduleEntity>,
     existing: Set<Pair<Int, String>>,
     sessions: List<CalendarSessionEntity>,
-    lastSuccessfulSyncMillis: Long?,
     daysBack: Int = AUTO_MARK_DAYS_BACK
 ): List<AttendanceEntity> {
     val sessionsBySubjectAndDate = sessions.groupBy { it.subjectId to it.date }
@@ -104,8 +103,8 @@ fun planAutoMarks(
             val imported = sessionsBySubjectAndDate[subjectId to dateString].orEmpty()
             if (manual.isEmpty() && imported.isEmpty()) continue
 
-            // Not yet confirmed by a sync after it ended: decide on a later run.
-            if (imported.any { lastSuccessfulSyncMillis == null || lastSuccessfulSyncMillis <= it.endMillis }) continue
+            // Not yet confirmed by a calendar read after it ended: decide on a later run.
+            if (imported.any { it.confirmedAtMillis < it.endMillis }) continue
 
             val markable = imported.filter { it.importedAtMillis < it.endMillis }.map { it.id }.toSet()
             val held = ScheduleResolver.resolveDay(manual, imported)

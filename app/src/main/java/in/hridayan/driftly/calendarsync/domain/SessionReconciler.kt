@@ -40,10 +40,12 @@ data class SessionChanges(
     val inserts: List<CalendarSessionEntity>,
     val updates: List<CalendarSessionEntity>,
     val deleteIds: List<Long>,
-    val cancelledCount: Int
+    val cancelledCount: Int,
+    /** Updates that only record a confirmation; not a change the user needs to hear about. */
+    val confirmedOnlyCount: Int = 0
 ) {
     val addedCount: Int get() = inserts.size
-    val changedCount: Int get() = updates.size - cancelledCount
+    val changedCount: Int get() = updates.size - cancelledCount - confirmedOnlyCount
     val removedCount: Int get() = deleteIds.size
     val isEmpty: Boolean get() = inserts.isEmpty() && updates.isEmpty() && deleteIds.isEmpty()
 }
@@ -59,6 +61,8 @@ data class SessionChanges(
  *   unsettled so a late cancellation is still recorded.
  * - An unsettled session missing from the read is marked cancelled, but only if its calendar
  *   was read and it starts inside the read window.
+ * - The first time such a complete read sees a session after it ended (held or cancelled), it
+ *   is marked confirmed; automatic attendance marking only uses confirmed sessions.
  * - Future sessions (not yet started) of calendars the user deselected, of series no longer
  *   linked to an existing subject, or outside the semester the user set, are removed. Started
  *   sessions are kept as history.
@@ -133,10 +137,13 @@ object SessionReconciler {
         val inserts = desired
             .filter { it.key !in existingKeys }
             .map { toEntity(it, zone, importedAtMillis = nowMillis) }
+            // Already over: this complete read is what confirms it.
+            .map { if (it.endMillis <= nowMillis) it.copy(confirmedAtMillis = nowMillis) else it }
 
         val updates = mutableListOf<CalendarSessionEntity>()
         val deleteIds = mutableListOf<Long>()
         var cancelled = 0
+        var confirmedOnly = 0
 
         for (session in existing) {
             if (session.endMillis <= nowMillis - SETTLE_MILLIS) continue
@@ -144,27 +151,41 @@ object SessionReconciler {
 
             val calendarKey = EventSeriesGrouper.calendarPart(session.seriesKey)
             val source = desiredByKey[session.seriesKey to session.occurrenceKey]
-            when {
-                calendarKey !in scope.selectedCalendarKeys -> if (!started) deleteIds += session.id
-                session.seriesKey !in scope.activeSeriesKeys -> if (!started) deleteIds += session.id
+            // The session's state according to this complete read; null if the read says nothing.
+            val seen = when {
+                calendarKey !in scope.selectedCalendarKeys -> {
+                    if (!started) deleteIds += session.id
+                    null
+                }
+                session.seriesKey !in scope.activeSeriesKeys -> {
+                    if (!started) deleteIds += session.id
+                    null
+                }
                 scope.windowIsSemester && !started &&
-                    (session.startMillis < scope.windowStartMillis || session.startMillis >= scope.windowEndMillis) ->
+                    (session.startMillis < scope.windowStartMillis || session.startMillis >= scope.windowEndMillis) -> {
                     deleteIds += session.id
-                source != null -> {
-                    val merged = merge(session, source, zone)
-                    if (merged != session) updates += merged
+                    null
                 }
-                calendarKey !in scope.readCalendarKeys -> Unit
-                session.startMillis < scope.windowStartMillis -> Unit
-                session.startMillis >= scope.windowEndMillis -> Unit
-                !session.cancelled -> {
-                    updates += session.copy(cancelled = true)
-                    cancelled++
-                }
+                source != null -> merge(session, source, zone)
+                calendarKey !in scope.readCalendarKeys -> null
+                session.startMillis < scope.windowStartMillis -> null
+                session.startMillis >= scope.windowEndMillis -> null
+                else -> session.copy(cancelled = true)
+            } ?: continue
+
+            val next = if (seen.endMillis <= nowMillis && seen.confirmedAtMillis == 0L) {
+                seen.copy(confirmedAtMillis = nowMillis)
+            } else seen
+            if (next == session) continue
+
+            updates += next
+            when {
+                next.cancelled && !session.cancelled -> cancelled++
+                next.copy(confirmedAtMillis = session.confirmedAtMillis) == session -> confirmedOnly++
             }
         }
 
-        return SessionChanges(inserts, updates, deleteIds, cancelled)
+        return SessionChanges(inserts, updates, deleteIds, cancelled, confirmedOnly)
     }
 
     private fun toEntity(source: SessionSource, zone: ZoneId, importedAtMillis: Long): CalendarSessionEntity {
@@ -187,5 +208,6 @@ object SessionReconciler {
     }
 
     private fun merge(session: CalendarSessionEntity, source: SessionSource, zone: ZoneId) =
-        toEntity(source, zone, session.importedAtMillis).copy(id = session.id)
+        toEntity(source, zone, session.importedAtMillis)
+            .copy(id = session.id, confirmedAtMillis = session.confirmedAtMillis)
 }

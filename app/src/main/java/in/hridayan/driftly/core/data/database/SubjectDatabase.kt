@@ -19,7 +19,7 @@ import `in`.hridayan.driftly.core.data.model.SubjectEntity
         CalendarSeriesLinkEntity::class,
         CalendarSessionEntity::class
     ],
-    version = 13,
+    version = 14,
     exportSchema = false
 )
 @TypeConverters(Converters::class)

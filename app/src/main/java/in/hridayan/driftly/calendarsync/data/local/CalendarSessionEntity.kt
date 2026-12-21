@@ -16,6 +16,9 @@ import androidx.room.PrimaryKey
  * in the device time zone at sync time; [startMillis] and [endMillis] are exact.
  * [importedAtMillis] is when the session was first stored; automatic attendance marking only
  * uses sessions that ended after they were imported, so linking a series never backfills marks.
+ * [confirmedAtMillis] is when a complete calendar read first confirmed the session's final
+ * state (held or cancelled) after it ended; 0 until then. Automatic marking waits for it, so it
+ * never marks a class from data that wasn't re-read after the class ended.
  */
 @Entity(
     tableName = "calendar_sessions",
@@ -38,5 +41,7 @@ data class CalendarSessionEntity(
     val endTime: String,
     val cancelled: Boolean = false,
     @ColumnInfo(defaultValue = "0")
-    val importedAtMillis: Long = 0
+    val importedAtMillis: Long = 0,
+    @ColumnInfo(defaultValue = "0")
+    val confirmedAtMillis: Long = 0
 )
