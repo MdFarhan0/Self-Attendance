@@ -47,17 +47,21 @@ data class SessionChanges(
  * Pure reconciliation of stored calendar sessions with a complete calendar read.
  *
  * Rules:
- * - Sessions that have started (start <= now) are never changed or removed.
+ * - Sessions that ended more than [SETTLE_MILLIS] ago are settled: never changed or removed.
  * - A new occurrence of a linked series is added, past or future.
- * - A future session whose occurrence changed (moved, renamed, relinked) is updated in place;
- *   one that reappears after being cancelled is restored.
- * - A future session missing from the read is marked cancelled, but only if its calendar was
- *   read and it starts inside the read window.
- * - Future sessions of calendars the user deselected, or of series no longer linked to an
- *   existing subject, are removed.
+ * - An unsettled session whose occurrence changed (moved, renamed, relinked) is updated in
+ *   place; one that reappears after being cancelled is restored. Recently ended classes stay
+ *   unsettled so a late cancellation is still recorded.
+ * - An unsettled session missing from the read is marked cancelled, but only if its calendar
+ *   was read and it starts inside the read window.
+ * - Future sessions (not yet started) of calendars the user deselected, or of series no longer
+ *   linked to an existing subject, are removed. Started sessions are kept as history.
  * Applying the result and reconciling again with the same read yields no changes.
  */
 object SessionReconciler {
+
+    /** How long after a class ends the calendar can still change or cancel it. */
+    const val SETTLE_MILLIS = 7L * 24 * 60 * 60 * 1000
 
     private val DATE = DateTimeFormatter.ISO_LOCAL_DATE
     private val TIME = DateTimeFormatter.ofPattern("HH:mm")
@@ -122,20 +126,21 @@ object SessionReconciler {
 
         val inserts = desired
             .filter { it.key !in existingKeys }
-            .map { toEntity(it, zone) }
+            .map { toEntity(it, zone, importedAtMillis = nowMillis) }
 
         val updates = mutableListOf<CalendarSessionEntity>()
         val deleteIds = mutableListOf<Long>()
         var cancelled = 0
 
         for (session in existing) {
-            if (session.startMillis <= nowMillis) continue
+            if (session.endMillis <= nowMillis - SETTLE_MILLIS) continue
+            val started = session.startMillis <= nowMillis
 
             val calendarKey = EventSeriesGrouper.calendarPart(session.seriesKey)
             val source = desiredByKey[session.seriesKey to session.occurrenceKey]
             when {
-                calendarKey !in scope.selectedCalendarKeys -> deleteIds += session.id
-                session.seriesKey !in scope.activeSeriesKeys -> deleteIds += session.id
+                calendarKey !in scope.selectedCalendarKeys -> if (!started) deleteIds += session.id
+                session.seriesKey !in scope.activeSeriesKeys -> if (!started) deleteIds += session.id
                 source != null -> {
                     val merged = merge(session, source, zone)
                     if (merged != session) updates += merged
@@ -153,7 +158,7 @@ object SessionReconciler {
         return SessionChanges(inserts, updates, deleteIds, cancelled)
     }
 
-    private fun toEntity(source: SessionSource, zone: ZoneId): CalendarSessionEntity {
+    private fun toEntity(source: SessionSource, zone: ZoneId, importedAtMillis: Long): CalendarSessionEntity {
         val start = Instant.ofEpochMilli(source.startMillis).atZone(zone)
         val end = Instant.ofEpochMilli(source.endMillis).atZone(zone)
         return CalendarSessionEntity(
@@ -167,10 +172,11 @@ object SessionReconciler {
             date = start.format(DATE),
             startTime = start.format(TIME),
             endTime = end.format(TIME),
-            cancelled = false
+            cancelled = false,
+            importedAtMillis = importedAtMillis
         )
     }
 
     private fun merge(session: CalendarSessionEntity, source: SessionSource, zone: ZoneId) =
-        toEntity(source, zone).copy(id = session.id)
+        toEntity(source, zone, session.importedAtMillis).copy(id = session.id)
 }

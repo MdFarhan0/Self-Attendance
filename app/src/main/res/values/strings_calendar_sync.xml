@@ -119,4 +119,6 @@
     <string name="calendar_sync_exclude">Exclude</string>
     <string name="calendar_sync_include">Include again</string>
     <string name="calendar_sync_unlink">Unlink</string>
+    <string name="calendar_timetable_imported_header">Upcoming from your calendar</string>
+    <string name="calendar_timetable_cancelled">Cancelled</string>
 </resources>

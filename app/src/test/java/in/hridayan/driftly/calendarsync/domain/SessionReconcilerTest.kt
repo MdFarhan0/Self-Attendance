@@ -108,13 +108,49 @@ class SessionReconcilerTest {
     }
 
     @Test
-    fun pastSessionsAreNeverChanged() {
+    fun settledSessionsAreNeverChanged() {
+        // Ended 10 days before "now": past the 7-day settling period.
+        val wide = scope.copy(windowStartMillis = at(2027, 1, 1, 0))
+        val existing = SessionReconciler.reconcile(emptyList(), listOf(source(at(2027, 1, 8, 9, 10))), wide, now, zone)
+            .inserts.mapIndexed { i, e -> e.copy(id = i + 1L) }
+
+        // Missing from the read, renamed, or unlinked: all ignored for a settled session.
+        assertTrue(reconcile(existing, emptyList(), wide).isEmpty)
+        assertTrue(reconcile(existing, listOf(source(at(2027, 1, 8, 9, 10), title = "Renamed")), wide).isEmpty)
+        assertTrue(reconcile(existing, emptyList(), wide.copy(activeSeriesKeys = emptySet())).isEmpty)
+    }
+
+    @Test
+    fun recentlyEndedClassCanStillBeCancelled() {
+        // Ended 5 days before "now": a late cancellation is still recorded.
         val existing = stored(source(at(2027, 1, 13, 9, 10)))
 
-        // Missing from the read, renamed, or relinked: all ignored for a past session.
-        assertTrue(reconcile(existing, emptyList()).isEmpty)
-        assertTrue(reconcile(existing, listOf(source(at(2027, 1, 13, 9, 10), title = "Renamed"))).isEmpty)
+        val changes = reconcile(existing, emptyList())
+
+        assertEquals(1, changes.cancelledCount)
+        assertTrue(changes.updates.single().cancelled)
+    }
+
+    @Test
+    fun startedClassesAreKeptWhenUnlinkedOrDeselected() {
+        val existing = stored(source(at(2027, 1, 13, 9, 10)))
+
         assertTrue(reconcile(existing, emptyList(), scope.copy(activeSeriesKeys = emptySet())).isEmpty)
+        assertTrue(
+            reconcile(existing, emptyList(), scope.copy(selectedCalendarKeys = setOf(otherCal), readCalendarKeys = setOf(otherCal))).isEmpty
+        )
+    }
+
+    @Test
+    fun newSessionsRecordWhenTheyWereImportedAndUpdatesKeepIt() {
+        val start = at(2027, 1, 20, 9, 10)
+        val existing = stored(source(start))
+        assertEquals(now, existing.single().importedAtMillis)
+
+        val later = now + 60 * 60_000L
+        val moved = SessionReconciler.reconcile(existing, listOf(source(start + 60_000, key = "t:$start")), scope, later, zone)
+
+        assertEquals(now, moved.updates.single().importedAtMillis)
     }
 
     @Test
@@ -165,8 +201,9 @@ class SessionReconcilerTest {
             listOf(source(at(2027, 1, 13, 9, 10), subjectId = 2), source(at(2027, 1, 20, 9, 10), subjectId = 2))
         )
 
-        assertEquals(2, changes.updates.single().subjectId)
-        assertEquals(existing[1].id, changes.updates.single().id)
+        // Both the recently ended and the future class move to the new subject.
+        assertEquals(listOf(2, 2), changes.updates.map { it.subjectId })
+        assertEquals(existing.map { it.id }, changes.updates.map { it.id })
     }
 
     @Test

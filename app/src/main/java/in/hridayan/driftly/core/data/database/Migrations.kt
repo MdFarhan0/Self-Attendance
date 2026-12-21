@@ -77,3 +77,14 @@ val MIGRATION_11_12 = object : Migration(11, 12) {
         db.execSQL("CREATE INDEX IF NOT EXISTS `index_calendar_sessions_date` ON `calendar_sessions` (`date`)")
     }
 }
+
+/**
+ * Records when each imported calendar class was stored. Classes imported before this version
+ * count as imported now, so automatic marking never backfills them.
+ */
+val MIGRATION_12_13 = object : Migration(12, 13) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE `calendar_sessions` ADD COLUMN `importedAtMillis` INTEGER NOT NULL DEFAULT 0")
+        db.execSQL("UPDATE `calendar_sessions` SET `importedAtMillis` = CAST(strftime('%s', 'now') AS INTEGER) * 1000")
+    }
+}

@@ -18,6 +18,15 @@ interface CalendarSyncRepository {
     suspend fun removeMapping(seriesKey: String, nowMillis: Long)
 
     suspend fun getSessionsOnce(): List<CalendarSessionEntity>
+
+    /** Imported classes on dates in [fromDate]..[toDate]; none while calendar integration is off. */
+    suspend fun getActiveSessionsBetweenDates(fromDate: String, toDate: String): List<CalendarSessionEntity>
+
+    /** All imported classes of one subject, by start; none while calendar integration is off. */
+    fun observeActiveSessionsForSubject(subjectId: Int): Flow<List<CalendarSessionEntity>>
+
+    /** Imported classes on [dates]; none while calendar integration is off. */
+    fun observeActiveSessionsOnDates(dates: List<String>): Flow<List<CalendarSessionEntity>>
     suspend fun applySessionChanges(changes: SessionChanges)
 
     /** Upcoming imported sessions: (scheduled, cancelled). */

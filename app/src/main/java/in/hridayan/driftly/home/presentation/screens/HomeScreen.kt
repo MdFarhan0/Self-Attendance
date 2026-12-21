@@ -84,6 +84,11 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import `in`.hridayan.driftly.calendarsync.data.local.CalendarSessionEntity
+import `in`.hridayan.driftly.calendarsync.domain.ManualClass
+import `in`.hridayan.driftly.calendarsync.domain.ScheduleResolver
+import `in`.hridayan.driftly.core.data.model.SubjectEntity
+import `in`.hridayan.driftly.core.domain.model.ClassSchedule
 import `in`.hridayan.driftly.R
 import `in`.hridayan.driftly.core.common.LocalSettings
 import `in`.hridayan.driftly.core.common.LocalWeakHaptic
@@ -144,41 +149,19 @@ fun HomeScreen(
     var activeSecondaryTab by rememberSaveable { mutableStateOf<SecondaryTab?>(null) }
     var isFabMenuExpanded by rememberSaveable { mutableStateOf(false) }
 
-    // Build today's class list from all subjects' timetables
-    val todayDayOfWeek = LocalDate.now().dayOfWeek.value
-    val todaysClasses = subjects.flatMap { subject ->
-        viewModel.getSchedulesForSubject(subject.id)
+    // Build today's and tomorrow's class lists from all subjects' timetables, combined with
+    // classes imported from the device calendar (none while calendar integration is off).
+    val today = LocalDate.now()
+    val tomorrow = today.plusDays(1)
+    val schedulesBySubject = subjects.associate { subject ->
+        subject.id to viewModel.getSchedulesForSubject(subject.id)
             .collectAsState(initial = emptyList()).value
-            .filter { it.dayOfWeek == todayDayOfWeek }
-            .map { schedule ->
-                val start = runCatching {
-                    LocalTime.parse(schedule.startTime, DateTimeFormatter.ofPattern("HH:mm"))
-                }.getOrElse { LocalTime.MIDNIGHT }
-                val end = runCatching {
-                    LocalTime.parse(schedule.endTime, DateTimeFormatter.ofPattern("HH:mm"))
-                }.getOrElse { LocalTime.MIDNIGHT }
-                val durationMin = java.time.Duration.between(start, end).toMinutes()
-                TodayClass(subject = subject, startTime = start, endTime = end, duration = durationMin)
-            }
-    }.sortedBy { it.startTime }
-
-    // Build tomorrow's class list
-    val tomorrowDayOfWeek = LocalDate.now().plusDays(1).dayOfWeek.value
-    val tomorrowsClasses = subjects.flatMap { subject ->
-        viewModel.getSchedulesForSubject(subject.id)
-            .collectAsState(initial = emptyList()).value
-            .filter { it.dayOfWeek == tomorrowDayOfWeek }
-            .map { schedule ->
-                val start = runCatching {
-                    LocalTime.parse(schedule.startTime, DateTimeFormatter.ofPattern("HH:mm"))
-                }.getOrElse { LocalTime.MIDNIGHT }
-                val end = runCatching {
-                    LocalTime.parse(schedule.endTime, DateTimeFormatter.ofPattern("HH:mm"))
-                }.getOrElse { LocalTime.MIDNIGHT }
-                val durationMin = java.time.Duration.between(start, end).toMinutes()
-                TodayClass(subject = subject, startTime = start, endTime = end, duration = durationMin)
-            }
-    }.sortedBy { it.startTime }
+    }
+    val importedClasses by remember(today) {
+        viewModel.observeImportedClasses(listOf(today.toString(), tomorrow.toString()))
+    }.collectAsState(initial = emptyList())
+    val todaysClasses = buildDayClasses(today, subjects, schedulesBySubject, importedClasses)
+    val tomorrowsClasses = buildDayClasses(tomorrow, subjects, schedulesBySubject, importedClasses)
 
     val listState = rememberLazyListState()
 
@@ -610,5 +593,36 @@ private fun DriftlyMorphingFab(
                 )
             }
         }
+    }
+}
+
+/** The classes taking place on [date]: manual timetable entries combined with imported ones. */
+private fun buildDayClasses(
+    date: LocalDate,
+    subjects: List<SubjectEntity>,
+    schedulesBySubject: Map<Int, List<ClassSchedule>>,
+    importedClasses: List<CalendarSessionEntity>
+): List<TodayClass> {
+    fun parse(time: String): LocalTime = runCatching {
+        LocalTime.parse(time, DateTimeFormatter.ofPattern("HH:mm"))
+    }.getOrElse { LocalTime.MIDNIGHT }
+
+    val dayOfWeek = date.dayOfWeek.value
+    val subjectsById = subjects.associateBy { it.id }
+    val manual = subjects.flatMap { subject ->
+        schedulesBySubject[subject.id].orEmpty()
+            .filter { it.dayOfWeek == dayOfWeek }
+            .map { ManualClass(subject.id, parse(it.startTime), parse(it.endTime), it.location, it.id) }
+    }
+    val imported = importedClasses.filter { it.date == date.toString() && it.subjectId in subjectsById }
+
+    return ScheduleResolver.resolveDay(manual, imported).mapNotNull { resolved ->
+        val subject = subjectsById[resolved.subjectId] ?: return@mapNotNull null
+        TodayClass(
+            subject = subject,
+            startTime = resolved.start,
+            endTime = resolved.end,
+            duration = java.time.Duration.between(resolved.start, resolved.end).toMinutes()
+        )
     }
 }

@@ -58,7 +58,8 @@ class SettingsViewModel @Inject constructor(
     private val toggleSettingUseCase: ToggleSettingUseCase,
     private val subjectRepository: SubjectRepository,
     private val attendanceRepository: AttendanceRepository,
-    private val classScheduleRepository: ClassScheduleRepository
+    private val classScheduleRepository: ClassScheduleRepository,
+    private val calendarSyncRepository: `in`.hridayan.driftly.calendarsync.domain.repository.CalendarSyncRepository
 ) : ViewModel() {
     var settingsPageList by mutableStateOf<List<PreferenceGroup>>(emptyList())
         private set
@@ -133,7 +134,8 @@ class SettingsViewModel @Inject constructor(
                 settingsRepository,
                 subjectRepository,
                 attendanceRepository,
-                classScheduleRepository
+                classScheduleRepository,
+                calendarSyncRepository
             )
         }
     }

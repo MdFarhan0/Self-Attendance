@@ -25,6 +25,23 @@ class ScheduleResolverTest {
     )
 
     @Test
+    fun classDayIsHeldCancelledOrNone() {
+        assertEquals(ClassDay.HELD, ScheduleResolver.classDay(listOf(manual(1, "09:10", "10:05")), emptyList()))
+        assertEquals(ClassDay.HELD, ScheduleResolver.classDay(emptyList(), listOf(session(1, 1, "09:10", "10:05"))))
+        // The imported cancellation removes the overlapping manual class: nothing is held.
+        assertEquals(
+            ClassDay.CANCELLED,
+            ScheduleResolver.classDay(listOf(manual(1, "09:10", "10:05")), listOf(session(1, 1, "09:10", "10:05", cancelled = true)))
+        )
+        // A cancelled imported class next to a held manual one: still a class day.
+        assertEquals(
+            ClassDay.HELD,
+            ScheduleResolver.classDay(listOf(manual(1, "14:00", "15:00")), listOf(session(1, 1, "09:10", "10:05", cancelled = true)))
+        )
+        assertEquals(null, ScheduleResolver.classDay(emptyList(), emptyList()))
+    }
+
+    @Test
     fun withoutImportedClassesTheManualTimetableIsUnchanged() {
         val day = ScheduleResolver.resolveDay(listOf(manual(1, "09:10", "10:05"), manual(2, "11:00", "12:00")), emptyList())
 

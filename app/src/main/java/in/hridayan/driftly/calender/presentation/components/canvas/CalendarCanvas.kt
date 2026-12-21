@@ -42,6 +42,11 @@ import `in`.hridayan.driftly.core.common.LocalWeakHaptic
 import `in`.hridayan.driftly.core.domain.model.AttendanceStatus
 import `in`.hridayan.driftly.core.domain.model.StreakType
 import java.time.LocalDate
+import `in`.hridayan.driftly.calendarsync.domain.ClassDay
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.drawscope.Stroke
 import java.time.YearMonth
 import java.time.format.DateTimeFormatter
 import java.util.Locale
@@ -54,6 +59,7 @@ fun CalendarCanvas(
     markedDates: Map<LocalDate, AttendanceStatus>,
     dayStatusMap: Map<LocalDate, DayAttendanceStatus> = emptyMap(),
     streakMap: Map<LocalDate, StreakType>,
+    classDays: Map<LocalDate, ClassDay> = emptyMap(),
     onStatusChange: (date: String, status: AttendanceStatus?) -> Unit,
     onDateClick: (dateString: String) -> Unit = {},
     onNavigate: (Int, Int) -> Unit,
@@ -191,9 +197,34 @@ fun CalendarCanvas(
                                         )
                                     }
 
+                                    val dayTextColor =
+                                        if (streakType == StreakType.MIDDLE && showStreakModifier) backgroundColor else foregroundColor
+
+                                    // Ring around the number on days with a class; dashed when
+                                    // the day's classes were all cancelled in the calendar.
+                                    classDays[date]?.let { classDay ->
+                                        Box(
+                                            modifier = Modifier
+                                                .fillMaxSize(0.8f)
+                                                .drawBehind {
+                                                    val stroke = 1.5.dp.toPx()
+                                                    drawCircle(
+                                                        color = dayTextColor,
+                                                        radius = size.minDimension / 2 - stroke / 2,
+                                                        style = Stroke(
+                                                            width = stroke,
+                                                            pathEffect = if (classDay == ClassDay.CANCELLED) {
+                                                                PathEffect.dashPathEffect(floatArrayOf(3.dp.toPx(), 3.dp.toPx()))
+                                                            } else null
+                                                        )
+                                                    )
+                                                }
+                                        )
+                                    }
+
                                     Text(
                                         text = "$day",
-                                        color = if (streakType == StreakType.MIDDLE && showStreakModifier) backgroundColor else foregroundColor,
+                                        color = dayTextColor,
                                         style = MaterialTheme.typography.titleMedium
                                     )
                                 }

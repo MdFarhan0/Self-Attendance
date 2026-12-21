@@ -26,14 +26,22 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import `in`.hridayan.driftly.R
+import `in`.hridayan.driftly.calendarsync.data.local.CalendarSessionEntity
 import `in`.hridayan.driftly.core.domain.model.ClassSchedule
 import `in`.hridayan.driftly.core.presentation.theme.adaptiveModalScrimColor
 import `in`.hridayan.driftly.core.utils.TimeUtils
+import java.time.LocalDate
+import java.time.format.DateTimeFormatter
+import java.util.Locale
 
 private fun getDayName(dayOfWeek: Int) = when (dayOfWeek) {
     1 -> "Monday"; 2 -> "Tuesday"; 3 -> "Wednesday"
@@ -45,8 +53,13 @@ private fun getDayName(dayOfWeek: Int) = when (dayOfWeek) {
 fun TimetableBottomSheet(
     subjectName: String,
     schedules: List<ClassSchedule>,
+    importedClasses: List<CalendarSessionEntity> = emptyList(),
     onDismiss: () -> Unit
 ) {
+    val now = System.currentTimeMillis()
+    val upcomingImported = remember(importedClasses) {
+        importedClasses.filter { it.endMillis > now }.sortedBy { it.startMillis }
+    }
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
     ModalBottomSheet(
@@ -85,7 +98,7 @@ fun TimetableBottomSheet(
 
             Spacer(modifier = Modifier.height(20.dp))
 
-            if (schedules.isEmpty()) {
+            if (schedules.isEmpty() && upcomingImported.isEmpty()) {
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -126,16 +139,88 @@ fun TimetableBottomSheet(
                 ) {
                     val total = sorted.size
                     itemsIndexed(sorted) { index, schedule ->
-                        val shape = when {
-                            total == 1 -> RoundedCornerShape(13.dp)
-                            index == 0 -> RoundedCornerShape(topStart = 13.dp, topEnd = 13.dp, bottomStart = 2.dp, bottomEnd = 2.dp)
-                            index == total - 1 -> RoundedCornerShape(topStart = 2.dp, topEnd = 2.dp, bottomStart = 13.dp, bottomEnd = 13.dp)
-                            else -> RoundedCornerShape(2.dp)
+                        TimetableRowCard(schedule = schedule, shape = groupedShape(index, total))
+                    }
+
+                    if (upcomingImported.isNotEmpty()) {
+                        item {
+                            Text(
+                                text = stringResource(R.string.calendar_timetable_imported_header),
+                                style = MaterialTheme.typography.labelLarge,
+                                color = MaterialTheme.colorScheme.primary,
+                                fontWeight = FontWeight.SemiBold,
+                                modifier = Modifier.padding(
+                                    start = 10.dp,
+                                    top = if (sorted.isEmpty()) 0.dp else 17.dp,
+                                    bottom = 7.dp
+                                )
+                            )
                         }
-                        TimetableRowCard(schedule = schedule, shape = shape)
+                        itemsIndexed(upcomingImported, key = { _, session -> session.id }) { index, session ->
+                            ImportedClassRowCard(session = session, shape = groupedShape(index, upcomingImported.size))
+                        }
                     }
                 }
             }
+        }
+    }
+}
+
+private fun groupedShape(index: Int, total: Int) = when {
+    total == 1 -> RoundedCornerShape(13.dp)
+    index == 0 -> RoundedCornerShape(topStart = 13.dp, topEnd = 13.dp, bottomStart = 2.dp, bottomEnd = 2.dp)
+    index == total - 1 -> RoundedCornerShape(topStart = 2.dp, topEnd = 2.dp, bottomStart = 13.dp, bottomEnd = 13.dp)
+    else -> RoundedCornerShape(2.dp)
+}
+
+private val IMPORTED_DATE_FORMAT = DateTimeFormatter.ofPattern("EEE, d MMM yyyy", Locale.getDefault())
+
+/** One class imported from the device calendar; cancelled ones are dimmed and labelled. */
+@Composable
+private fun ImportedClassRowCard(
+    session: CalendarSessionEntity,
+    shape: androidx.compose.ui.graphics.Shape
+) {
+    val contentColor = MaterialTheme.colorScheme.onSecondaryContainer
+        .copy(alpha = if (session.cancelled) 0.55f else 1f)
+    val date = runCatching { LocalDate.parse(session.date).format(IMPORTED_DATE_FORMAT) }
+        .getOrDefault(session.date)
+
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = shape,
+        color = MaterialTheme.colorScheme.secondaryContainer,
+        tonalElevation = 0.dp,
+        shadowElevation = 0.dp
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 14.dp, vertical = 14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Text(
+                text = date,
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold,
+                color = contentColor,
+                textDecoration = if (session.cancelled) TextDecoration.LineThrough else null,
+                modifier = Modifier.weight(1f)
+            )
+
+            Text(
+                text = if (session.cancelled) {
+                    stringResource(R.string.calendar_timetable_cancelled)
+                } else {
+                    "${TimeUtils.format24To12Hour(session.startTime)} - ${TimeUtils.format24To12Hour(session.endTime)}"
+                },
+                style = MaterialTheme.typography.bodyMedium,
+                fontWeight = FontWeight.Medium,
+                color = contentColor.copy(alpha = contentColor.alpha * 0.85f),
+                modifier = Modifier.weight(1.2f),
+                textAlign = TextAlign.End
+            )
         }
     }
 }

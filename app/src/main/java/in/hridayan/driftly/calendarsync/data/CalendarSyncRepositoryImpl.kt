@@ -10,7 +10,10 @@ import `in`.hridayan.driftly.calendarsync.domain.model.CalendarSyncStatus
 import `in`.hridayan.driftly.calendarsync.domain.repository.CalendarSyncRepository
 import `in`.hridayan.driftly.settings.data.local.SettingsKeys
 import `in`.hridayan.driftly.settings.domain.repository.SettingsRepository
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.first
@@ -72,6 +75,24 @@ class CalendarSyncRepositoryImpl @Inject constructor(
     }
 
     override suspend fun getSessionsOnce(): List<CalendarSessionEntity> = dao.getAllSessionsOnce()
+
+    private val integrationEnabled get() =
+        settingsRepository.getBoolean(SettingsKeys.CALENDAR_INTEGRATION_ENABLED)
+
+    override suspend fun getActiveSessionsBetweenDates(fromDate: String, toDate: String): List<CalendarSessionEntity> =
+        if (integrationEnabled.first()) dao.getSessionsBetweenDates(fromDate, toDate) else emptyList()
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    override fun observeActiveSessionsForSubject(subjectId: Int): Flow<List<CalendarSessionEntity>> =
+        integrationEnabled.flatMapLatest { enabled ->
+            if (enabled) dao.observeSessionsForSubject(subjectId) else flowOf(emptyList())
+        }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    override fun observeActiveSessionsOnDates(dates: List<String>): Flow<List<CalendarSessionEntity>> =
+        integrationEnabled.flatMapLatest { enabled ->
+            if (enabled) dao.observeSessionsOnDates(dates) else flowOf(emptyList())
+        }
 
     override suspend fun applySessionChanges(changes: SessionChanges) {
         if (changes.isEmpty) return

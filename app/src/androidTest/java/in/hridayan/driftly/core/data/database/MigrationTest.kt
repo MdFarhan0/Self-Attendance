@@ -10,6 +10,7 @@ import `in`.hridayan.driftly.calendarsync.data.local.CalendarSessionEntity
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -37,7 +38,7 @@ class MigrationTest {
         context.deleteDatabase(dbName)
     }
 
-    private fun createVersion11() {
+    private fun createVersion11(alsoUpgradeTo12: Boolean = false) {
         val db = SQLiteDatabase.openOrCreateDatabase(context.getDatabasePath(dbName), null)
         db.use {
             // Schema and identity hash of version 11, from Room's generated code.
@@ -52,15 +53,27 @@ class MigrationTest {
             it.execSQL("INSERT INTO attendance (subjectId, date, status, note) VALUES (1, '2026-12-01', 'PRESENT', 'fake note')")
             it.execSQL("INSERT INTO class_schedules (subjectId, dayOfWeek, startTime, endTime, location, isEnabled) VALUES (1, 1, '09:10', '10:05', 'Room 1', 1)")
             it.version = 11
+
+            if (alsoUpgradeTo12) {
+                // Version 12 as created by MIGRATION_11_12, with its identity hash, plus fake data.
+                it.execSQL("CREATE TABLE IF NOT EXISTS `calendar_series_links` (`seriesKey` TEXT NOT NULL, `title` TEXT NOT NULL, `subjectId` INTEGER, `excluded` INTEGER NOT NULL, PRIMARY KEY(`seriesKey`))")
+                it.execSQL("CREATE TABLE IF NOT EXISTS `calendar_sessions` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `seriesKey` TEXT NOT NULL, `occurrenceKey` TEXT NOT NULL, `subjectId` INTEGER NOT NULL, `title` TEXT NOT NULL, `location` TEXT, `startMillis` INTEGER NOT NULL, `endMillis` INTEGER NOT NULL, `date` TEXT NOT NULL, `startTime` TEXT NOT NULL, `endTime` TEXT NOT NULL, `cancelled` INTEGER NOT NULL)")
+                it.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS `index_calendar_sessions_seriesKey_occurrenceKey` ON `calendar_sessions` (`seriesKey`, `occurrenceKey`)")
+                it.execSQL("CREATE INDEX IF NOT EXISTS `index_calendar_sessions_date` ON `calendar_sessions` (`date`)")
+                it.execSQL("INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, '0e9913f3e634fc9971ccb28251fa2ff0')")
+                it.execSQL("INSERT INTO calendar_series_links VALUES ('cal\u001Euid:fake', 'FAKE 101', 1, 0)")
+                it.execSQL("INSERT INTO calendar_sessions (seriesKey, occurrenceKey, subjectId, title, location, startMillis, endMillis, date, startTime, endTime, cancelled) VALUES ('cal\u001Euid:fake', 't:1', 1, 'FAKE 101', NULL, 1, 2, '2027-01-11', '09:10', '10:05', 1)")
+                it.version = 12
+            }
         }
     }
 
     @Test
-    fun migrate11To12KeepsDataAndAddsCalendarTables() = runBlocking {
+    fun migrate11To13KeepsDataAndAddsCalendarTables() = runBlocking {
         createVersion11()
 
         val db = Room.databaseBuilder(context, SubjectDatabase::class.java, dbName)
-            .addMigrations(MIGRATION_11_12)
+            .addMigrations(MIGRATION_11_12, MIGRATION_12_13)
             .build()
         try {
             val subject = db.subjectDao().getAllSubjectsOnce().single()
@@ -83,6 +96,27 @@ class MigrationTest {
             )
             assertEquals(1, dao.getLinksOnce().size)
             assertEquals(1, dao.getAllSessionsOnce().size)
+        } finally {
+            db.close()
+        }
+    }
+
+    @Test
+    fun migrate12To13KeepsImportedClassesAndStampsThemAsImportedNow() = runBlocking {
+        createVersion11(alsoUpgradeTo12 = true)
+        val before = System.currentTimeMillis()
+
+        val db = Room.databaseBuilder(context, SubjectDatabase::class.java, dbName)
+            .addMigrations(MIGRATION_12_13)
+            .build()
+        try {
+            val session = db.calendarSyncDao().getAllSessionsOnce().single()
+            assertEquals("t:1", session.occurrenceKey)
+            assertEquals(true, session.cancelled)
+            // SQLite's clock has 1-second resolution.
+            assertTrue(session.importedAtMillis >= before - 1_000)
+            assertEquals(1, db.calendarSyncDao().getLinksOnce().single().subjectId)
+            assertEquals("Fake Subject", db.subjectDao().getAllSubjectsOnce().single().subject)
         } finally {
             db.close()
         }

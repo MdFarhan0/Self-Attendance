@@ -1,5 +1,6 @@
 package `in`.hridayan.driftly.calendarsync.data.local
 
+import androidx.room.ColumnInfo
 import androidx.room.Entity
 import androidx.room.Index
 import androidx.room.PrimaryKey
@@ -13,6 +14,8 @@ import androidx.room.PrimaryKey
  * A future session that disappears from a complete calendar read is marked [cancelled]
  * rather than deleted. [date], [startTime] and [endTime] are local ("yyyy-MM-dd", "HH:mm")
  * in the device time zone at sync time; [startMillis] and [endMillis] are exact.
+ * [importedAtMillis] is when the session was first stored; automatic attendance marking only
+ * uses sessions that ended after they were imported, so linking a series never backfills marks.
  */
 @Entity(
     tableName = "calendar_sessions",
@@ -33,5 +36,7 @@ data class CalendarSessionEntity(
     val date: String,
     val startTime: String,
     val endTime: String,
-    val cancelled: Boolean = false
+    val cancelled: Boolean = false,
+    @ColumnInfo(defaultValue = "0")
+    val importedAtMillis: Long = 0
 )

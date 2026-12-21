@@ -67,7 +67,19 @@ object ScheduleResolver {
 
         return (keptManual + imported).sortedWith(compareBy({ it.start }, { it.subjectId }))
     }
+
+    /**
+     * Whether a date has a class: [ClassDay.HELD] if any class takes place, [ClassDay.CANCELLED]
+     * if its only classes were cancelled in the calendar, null if none was scheduled.
+     */
+    fun classDay(manual: List<ManualClass>, sessions: List<CalendarSessionEntity>): ClassDay? = when {
+        resolveDay(manual, sessions).isNotEmpty() -> ClassDay.HELD
+        sessions.any { it.cancelled } -> ClassDay.CANCELLED
+        else -> null
+    }
 }
+
+enum class ClassDay { HELD, CANCELLED }
 
 /** Which imported classes should have a reminder scheduled now. */
 object SessionAlarmPlanner {
