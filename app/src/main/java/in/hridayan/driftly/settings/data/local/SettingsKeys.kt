@@ -51,7 +51,8 @@ enum class SettingsKeys(val default: Any?) {
     ENABLE_NOTIFICATIONS(true),
     NOTIFICATION_PERMISSION_DIALOG_SHOWN(false),
     SHOW_GITHUB_WARNING_DIALOG(true),
-    ENABLE_TIMETABLE_NOTIFICATIONS(false),
+    // Defaults to on: class reminders have always been sent unless the user switched this off.
+    ENABLE_TIMETABLE_NOTIFICATIONS(true),
     PERSISTENT_NOTIFICATIONS(false),  // Keep notifications until user acts
     GRACE_PERIOD_MINUTES(60),  // Default: 1 hour
     DEFAULT_START_MINUTE(45), // Default start minute (e.g., 9:45)

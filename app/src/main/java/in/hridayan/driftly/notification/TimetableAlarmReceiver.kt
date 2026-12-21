@@ -7,9 +7,13 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
 import androidx.core.app.ActivityCompat
+import androidx.datastore.preferences.core.booleanPreferencesKey
 import `in`.hridayan.driftly.R
+import `in`.hridayan.driftly.settings.data.local.SettingsKeys
+import `in`.hridayan.driftly.settings.data.local.provider.settingsDataStore
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 /**
@@ -37,14 +41,6 @@ class TimetableAlarmReceiver : BroadcastReceiver() {
             return
         }
 
-        val sharedPrefs = appContext.getSharedPreferences("driftly_settings", Context.MODE_PRIVATE)
-        val notificationsEnabled = sharedPrefs.getBoolean("enable_timetable_notifications", true)
-
-        if (!notificationsEnabled) {
-            rescheduleForNextWeek(appContext, intent)
-            return
-        }
-
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             if (ActivityCompat.checkSelfPermission(appContext, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
                 rescheduleForNextWeek(appContext, intent)
@@ -56,8 +52,12 @@ class TimetableAlarmReceiver : BroadcastReceiver() {
             val pendingResult = goAsync()
             CoroutineScope(Dispatchers.IO).launch {
                 try {
+                    // The user's "Timetable notifications" switch; unset means on, as before.
+                    val notificationsEnabled = appContext.settingsDataStore.data.first()[
+                        booleanPreferencesKey(SettingsKeys.ENABLE_TIMETABLE_NOTIFICATIONS.name)
+                    ] ?: true
                     val isHoliday = `in`.hridayan.driftly.core.utils.HolidayHelper.isHolidayModeActive(appContext)
-                    if (!isHoliday) {
+                    if (notificationsEnabled && !isHoliday) {
                         showNotification(appContext, subjectId, subjectName, startTime, endTime, location, scheduleId)
                     }
                 } finally {
