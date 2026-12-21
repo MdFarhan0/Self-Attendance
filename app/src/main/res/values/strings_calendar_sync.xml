@@ -125,4 +125,6 @@
     <string name="calendar_sync_unlink">Unlink</string>
     <string name="calendar_timetable_imported_header">Upcoming from your calendar</string>
     <string name="calendar_timetable_cancelled">Cancelled</string>
+    <string name="calendar_timetable_edit">Edit timetable</string>
+    <string name="calendar_timetable_imported_hint">These come from your calendar. To change them, edit the events in your calendar app.</string>
 </resources>

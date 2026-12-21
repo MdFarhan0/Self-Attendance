@@ -75,6 +75,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.navigation.toRoute
+import `in`.hridayan.driftly.home.presentation.components.dialog.TimetableEntryDialog
 import `in`.hridayan.driftly.calendarsync.data.local.CalendarSessionEntity
 import `in`.hridayan.driftly.calendarsync.domain.ClassDay
 import `in`.hridayan.driftly.calendarsync.domain.ManualClass
@@ -135,6 +136,7 @@ fun CalendarScreen(
     var showSubjectAttendanceDataBottomSheet by rememberSaveable { mutableStateOf(false) }
     var showTargetBottomSheet by rememberSaveable { mutableStateOf(false) }
     var showTimetableBottomSheet by rememberSaveable { mutableStateOf(false) }
+    var showTimetableEditor by rememberSaveable { mutableStateOf(false) }
     var showExportBottomSheet by rememberSaveable { mutableStateOf(false) }
     var selectedDateForBottomSheet by rememberSaveable { mutableStateOf<String?>(null) }
 
@@ -524,8 +526,24 @@ fun CalendarScreen(
                 subjectName = subject,
                 schedules = schedules,
                 importedClasses = importedClasses,
+                onEdit = {
+                    showTimetableBottomSheet = false
+                    showTimetableEditor = true
+                },
                 onDismiss = {
                     showTimetableBottomSheet = false
+                }
+            )
+        }
+
+        if (showTimetableEditor) {
+            TimetableEntryDialog(
+                subjectId = subjectId,
+                initialSchedules = schedules,
+                onDismiss = { showTimetableEditor = false },
+                onSave = { updated ->
+                    homeViewModel.saveSchedulesForSubject(subjectId, updated)
+                    showTimetableEditor = false
                 }
             )
         }
