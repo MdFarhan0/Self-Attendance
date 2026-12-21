@@ -68,3 +68,12 @@ val MIGRATION_10_11 = object : Migration(10, 11) {
     }
 }
 
+/** Adds calendar sync tables. Existing tables are not modified. */
+val MIGRATION_11_12 = object : Migration(11, 12) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("CREATE TABLE IF NOT EXISTS `calendar_series_links` (`seriesKey` TEXT NOT NULL, `title` TEXT NOT NULL, `subjectId` INTEGER, `excluded` INTEGER NOT NULL, PRIMARY KEY(`seriesKey`))")
+        db.execSQL("CREATE TABLE IF NOT EXISTS `calendar_sessions` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `seriesKey` TEXT NOT NULL, `occurrenceKey` TEXT NOT NULL, `subjectId` INTEGER NOT NULL, `title` TEXT NOT NULL, `location` TEXT, `startMillis` INTEGER NOT NULL, `endMillis` INTEGER NOT NULL, `date` TEXT NOT NULL, `startTime` TEXT NOT NULL, `endTime` TEXT NOT NULL, `cancelled` INTEGER NOT NULL)")
+        db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS `index_calendar_sessions_seriesKey_occurrenceKey` ON `calendar_sessions` (`seriesKey`, `occurrenceKey`)")
+        db.execSQL("CREATE INDEX IF NOT EXISTS `index_calendar_sessions_date` ON `calendar_sessions` (`date`)")
+    }
+}

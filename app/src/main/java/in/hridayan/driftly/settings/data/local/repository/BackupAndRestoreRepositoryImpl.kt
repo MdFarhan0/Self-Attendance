@@ -84,11 +84,18 @@ class BackupAndRestoreRepositoryImpl @Inject constructor(
             if (option == BackupOption.DATABASE_ONLY || option == BackupOption.SETTINGS_AND_DATABASE)
                 classScheduleRepository.getAllSchedulesOnce() else null
 
+        val calendarLinks =
+            if (option == BackupOption.DATABASE_ONLY || option == BackupOption.SETTINGS_AND_DATABASE)
+                database.calendarSyncDao().getLinksOnce() else null
+
         val formatter = DateTimeFormatter.ofPattern("dd-MM-yyyy HH:mm")
 
         val backupTime = java.time.LocalDateTime.now().format(formatter)
 
-        return BackupData(settings, attendance, subjects, classSchedules, backupTime)
+        return BackupData(
+            settings, attendance, subjects, classSchedules, backupTime,
+            calendarLinks = calendarLinks
+        )
     }
 
     override suspend fun getBackupTimeFromFile(uri: Uri): String? = withContext(Dispatchers.IO) {
@@ -125,6 +132,13 @@ class BackupAndRestoreRepositoryImpl @Inject constructor(
                 classScheduleRepository.deleteAllSchedules()
                 classScheduleRepository.insertAllSchedules(it)
             }
+            data.calendarLinks?.let {
+                database.calendarSyncDao().deleteAllLinks()
+                database.calendarSyncDao().insertAllLinks(it)
+            }
+            // Imported calendar classes aren't backed up; they may point at replaced subjects,
+            // so clear them and let the next sync rebuild them from the restored links.
+            if (data.subjects != null) database.calendarSyncDao().deleteAllSessions()
         }
         data.settings?.let { restoreSettings(it) }
     }

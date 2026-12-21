@@ -1,0 +1,224 @@
+package `in`.hridayan.driftly.calendarsync.domain
+
+import `in`.hridayan.driftly.calendarsync.data.local.CalendarSessionEntity
+import `in`.hridayan.driftly.calendarsync.domain.TestEvents.at
+import `in`.hridayan.driftly.calendarsync.domain.TestEvents.zone
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/** Fake calendar data only. */
+class SessionReconcilerTest {
+
+    private val cal = "google␟student@example.edu␟sync:cal1"
+    private val otherCal = "google␟student@example.edu␟sync:cal2"
+    private val series = "$cal\u001Euid:lecture-1"
+
+    // "Now" is Monday 2027-01-18 08:00; semester window covers January to the end of April.
+    private val now = at(2027, 1, 18, 8)
+    private val scope = SyncScope(
+        windowStartMillis = at(2027, 1, 11, 0),
+        windowEndMillis = at(2027, 5, 1, 0),
+        selectedCalendarKeys = setOf(cal),
+        readCalendarKeys = setOf(cal),
+        activeSeriesKeys = setOf(series)
+    )
+
+    private fun source(start: Long, key: String = "t:$start", subjectId: Int = 1, title: String = "MATH 101") =
+        SessionSource(series, key, subjectId, title, location = null, startMillis = start, endMillis = start + 55 * 60_000L)
+
+    /** Stores [sources] as a sync would, giving them ids. */
+    private fun stored(vararg sources: SessionSource): List<CalendarSessionEntity> =
+        SessionReconciler.reconcile(emptyList(), sources.toList(), scope, now, zone)
+            .inserts.mapIndexed { i, e -> e.copy(id = i + 1L) }
+
+    private fun reconcile(existing: List<CalendarSessionEntity>, desired: List<SessionSource>, s: SyncScope = scope) =
+        SessionReconciler.reconcile(existing, desired, s, now, zone)
+
+    /** Applies [changes] to [existing] like the DAO would. */
+    private fun apply(existing: List<CalendarSessionEntity>, changes: SessionChanges): List<CalendarSessionEntity> {
+        val updated = changes.updates.associateBy { it.id }
+        val next = existing.filter { it.id !in changes.deleteIds }.map { updated[it.id] ?: it }
+        val maxId = existing.maxOfOrNull { it.id } ?: 0
+        return next + changes.inserts.mapIndexed { i, e -> e.copy(id = maxId + i + 1) }
+    }
+
+    @Test
+    fun newOccurrencesAreAddedWithLocalDateAndTimes() {
+        val changes = reconcile(emptyList(), listOf(source(at(2027, 1, 20, 9, 10))))
+
+        val session = changes.inserts.single()
+        assertEquals("2027-01-20", session.date)
+        assertEquals("09:10", session.startTime)
+        assertEquals("10:05", session.endTime)
+        assertFalse(session.cancelled)
+    }
+
+    @Test
+    fun pastOccurrencesInTheWindowAreAddedOnFirstSync() {
+        val changes = reconcile(emptyList(), listOf(source(at(2027, 1, 11, 9, 10))))
+        assertEquals(1, changes.addedCount)
+    }
+
+    @Test
+    fun syncingTheSameReadTwiceChangesNothing() {
+        val desired = listOf(source(at(2027, 1, 11, 9, 10)), source(at(2027, 1, 20, 9, 10)))
+        val first = apply(emptyList(), reconcile(emptyList(), desired))
+
+        assertTrue(reconcile(first, desired).isEmpty)
+    }
+
+    @Test
+    fun movedOccurrenceIsUpdatedInPlace() {
+        val original = at(2027, 1, 20, 9, 10)
+        val existing = stored(source(original))
+
+        // Same occurrence key (original start), new time.
+        val moved = source(at(2027, 1, 21, 14), key = "t:$original")
+        val changes = reconcile(existing, listOf(moved))
+
+        assertEquals(0, changes.addedCount)
+        assertEquals(1, changes.changedCount)
+        assertEquals(existing.single().id, changes.updates.single().id)
+        assertEquals("2027-01-21", changes.updates.single().date)
+        assertEquals("14:00", changes.updates.single().startTime)
+    }
+
+    @Test
+    fun futureOccurrenceMissingFromTheReadIsCancelledNotDeleted() {
+        val existing = stored(source(at(2027, 1, 20, 9, 10)), source(at(2027, 1, 25, 9, 10)))
+
+        val changes = reconcile(existing, listOf(source(at(2027, 1, 25, 9, 10))))
+
+        assertEquals(1, changes.cancelledCount)
+        assertTrue(changes.updates.single().cancelled)
+        assertTrue(changes.deleteIds.isEmpty())
+    }
+
+    @Test
+    fun cancelledOccurrenceThatReappearsIsRestored() {
+        val start = at(2027, 1, 20, 9, 10)
+        val existing = stored(source(start)).map { it.copy(cancelled = true) }
+
+        val changes = reconcile(existing, listOf(source(start)))
+
+        assertFalse(changes.updates.single().cancelled)
+        assertEquals(0, changes.cancelledCount)
+    }
+
+    @Test
+    fun pastSessionsAreNeverChanged() {
+        val existing = stored(source(at(2027, 1, 13, 9, 10)))
+
+        // Missing from the read, renamed, or relinked: all ignored for a past session.
+        assertTrue(reconcile(existing, emptyList()).isEmpty)
+        assertTrue(reconcile(existing, listOf(source(at(2027, 1, 13, 9, 10), title = "Renamed"))).isEmpty)
+        assertTrue(reconcile(existing, emptyList(), scope.copy(activeSeriesKeys = emptySet())).isEmpty)
+    }
+
+    @Test
+    fun sessionsOutsideTheReadWindowAreNotCancelled() {
+        val existing = stored(source(at(2027, 5, 3, 9, 10)))
+
+        assertTrue(reconcile(existing, emptyList()).isEmpty)
+    }
+
+    @Test
+    fun sessionsOfASelectedCalendarThatWasNotReadAreKept() {
+        val existing = stored(source(at(2027, 1, 20, 9, 10)))
+
+        // The calendar is still selected but was missing from the device (e.g. account removed).
+        val changes = reconcile(existing, emptyList(), scope.copy(readCalendarKeys = emptySet()))
+
+        assertTrue(changes.isEmpty)
+    }
+
+    @Test
+    fun futureSessionsOfADeselectedCalendarAreRemoved() {
+        val existing = stored(source(at(2027, 1, 13, 9, 10)), source(at(2027, 1, 20, 9, 10)))
+
+        val changes = reconcile(
+            existing, emptyList(),
+            scope.copy(selectedCalendarKeys = setOf(otherCal), readCalendarKeys = setOf(otherCal))
+        )
+
+        assertEquals(listOf(existing[1].id), changes.deleteIds)
+    }
+
+    @Test
+    fun futureSessionsOfAnUnlinkedSeriesAreRemoved() {
+        val existing = stored(source(at(2027, 1, 13, 9, 10)), source(at(2027, 1, 20, 9, 10)))
+
+        val changes = reconcile(existing, emptyList(), scope.copy(activeSeriesKeys = emptySet()))
+
+        assertEquals(listOf(existing[1].id), changes.deleteIds)
+        assertEquals(0, changes.cancelledCount)
+    }
+
+    @Test
+    fun relinkingMovesFutureSessionsToTheNewSubject() {
+        val existing = stored(source(at(2027, 1, 13, 9, 10)), source(at(2027, 1, 20, 9, 10)))
+
+        val changes = reconcile(
+            existing,
+            listOf(source(at(2027, 1, 13, 9, 10), subjectId = 2), source(at(2027, 1, 20, 9, 10), subjectId = 2))
+        )
+
+        assertEquals(2, changes.updates.single().subjectId)
+        assertEquals(existing[1].id, changes.updates.single().id)
+    }
+
+    @Test
+    fun desiredSessionsOnlyForSeriesLinkedToExistingSubjects() {
+        val grouped = EventSeriesGrouper.group(
+            instances = TestEvents.weeklyLecture(1, "MATH 101", weeks = 2) +
+                TestEvents.weeklyLecture(2, "CHEM 110", weeks = 2) +
+                TestEvents.weeklyLecture(3, "PHYS 211", weeks = 2),
+            identities = mapOf(
+                1L to TestEvents.identity(1, uid = "math"),
+                2L to TestEvents.identity(2, uid = "chem"),
+                3L to TestEvents.identity(3, uid = "phys")
+            ),
+            calendarKeys = mapOf(1L to cal)
+        )
+        val keyOf = grouped.associate { it.title to it.key }
+        val mappings = mapOf(
+            keyOf.getValue("MATH 101") to SeriesMapping(keyOf.getValue("MATH 101"), "MATH 101", subjectId = 1),
+            keyOf.getValue("CHEM 110") to SeriesMapping(keyOf.getValue("CHEM 110"), "CHEM 110", excluded = true),
+            keyOf.getValue("PHYS 211") to SeriesMapping(keyOf.getValue("PHYS 211"), "PHYS 211", subjectId = 99)
+        )
+
+        val desired = SessionReconciler.desiredSessions(grouped, mappings, existingSubjectIds = setOf(1))
+
+        assertEquals(4, desired.size)
+        assertTrue(desired.all { it.subjectId == 1 && it.seriesKey == keyOf.getValue("MATH 101") })
+        assertEquals(setOf(keyOf.getValue("MATH 101")), SessionReconciler.activeSeriesKeys(mappings, setOf(1)))
+    }
+
+    @Test
+    fun exceptionKeepsTheKeyOfTheOccurrenceItReplaces() {
+        val original = at(2027, 1, 20, 9, 10)
+        val exception = TestEvents.instance(7, "MATH 101", at(2027, 1, 21, 14), recurring = false, originalEventId = 1)
+            .copy(originalInstanceTimeMillis = original)
+        val regular = TestEvents.instance(1, "MATH 101", at(2027, 1, 18, 9, 10))
+        val s = EventSeries("$cal\u001Euid:x", 1, "MATH 101", SeriesIdentitySource.ICAL_UID, listOf(regular, exception))
+
+        val keys = SessionReconciler.occurrenceKeys(s).map { it.second }
+
+        assertEquals(listOf("t:${regular.beginMillis}", "t:$original"), keys)
+    }
+
+    @Test
+    fun loneOneOffEventKeepsItsKeyWhenMoved() {
+        fun oneOff(begin: Long) = EventSeries(
+            "$cal\u001Euid:exam", 1, "Midterm", SeriesIdentitySource.ICAL_UID,
+            listOf(TestEvents.instance(5, "Midterm", begin, recurring = false))
+        )
+
+        val before = SessionReconciler.occurrenceKeys(oneOff(at(2027, 2, 10, 10))).single().second
+        val after = SessionReconciler.occurrenceKeys(oneOff(at(2027, 2, 12, 10))).single().second
+
+        assertEquals(before, after)
+    }
+}

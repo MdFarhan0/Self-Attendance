@@ -69,7 +69,10 @@ import `in`.hridayan.driftly.calendarsync.presentation.components.LoadingRow
 import `in`.hridayan.driftly.calendarsync.presentation.components.MessageCard
 import `in`.hridayan.driftly.calendarsync.presentation.components.SectionHeader
 import `in`.hridayan.driftly.calendarsync.presentation.components.SemesterRangeDialog
+import `in`.hridayan.driftly.calendarsync.presentation.components.RemoveImportedDialog
 import `in`.hridayan.driftly.calendarsync.presentation.components.SeriesMappingSheet
+import `in`.hridayan.driftly.calendarsync.presentation.components.syncSection
+import `in`.hridayan.driftly.calendarsync.presentation.components.text
 import `in`.hridayan.driftly.calendarsync.presentation.components.toComposeColor
 import `in`.hridayan.driftly.calendarsync.presentation.viewmodel.CalendarIntegrationUiState
 import `in`.hridayan.driftly.calendarsync.presentation.viewmodel.CalendarIntegrationViewModel
@@ -79,6 +82,7 @@ import `in`.hridayan.driftly.calendarsync.presentation.viewmodel.SeriesOverview
 import `in`.hridayan.driftly.core.common.LocalWeakHaptic
 import `in`.hridayan.driftly.core.presentation.components.card.PillShapedCard
 import `in`.hridayan.driftly.core.presentation.components.card.RoundedCornerCard
+import `in`.hridayan.driftly.core.utils.showToast
 import `in`.hridayan.driftly.core.presentation.components.card.adaptiveCardColors
 import `in`.hridayan.driftly.settings.presentation.components.scaffold.SettingsScaffold
 import `in`.hridayan.driftly.settings.presentation.components.shape.CardCornerShape
@@ -95,9 +99,19 @@ fun CalendarIntegrationScreen(
     val lifecycleOwner = LocalLifecycleOwner.current
     val weakHaptic = LocalWeakHaptic.current
     val state by viewModel.uiState.collectAsState()
+    val syncState by viewModel.syncState.collectAsState()
+    val message by viewModel.messages.collectAsState()
 
     var showSemesterDialog by rememberSaveable { mutableStateOf(false) }
     var openSeriesKey by rememberSaveable { mutableStateOf<String?>(null) }
+    var confirmRemove by rememberSaveable { mutableStateOf(false) }
+
+    LaunchedEffect(message) {
+        message?.let {
+            showToast(context, it.text(context))
+            viewModel.onMessageShown()
+        }
+    }
 
     val permissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission(),
@@ -183,6 +197,15 @@ fun CalendarIntegrationScreen(
                             onPick = { showSemesterDialog = true },
                             onClear = { viewModel.setSemester(null) }
                         )
+                        syncSection(
+                            sync = syncState,
+                            canSync = true,
+                            onSync = {
+                                weakHaptic()
+                                viewModel.syncNow()
+                            },
+                            onRemove = { confirmRemove = true }
+                        )
                         seriesSection(
                             state = state,
                             onRefresh = viewModel::refresh,
@@ -193,9 +216,29 @@ fun CalendarIntegrationScreen(
                         )
                     }
                 }
+
+                // Imported classes can be removed even with the integration off or no permission.
+                if ((!state.isEnabled || needsPermission) && syncState.hasImported) {
+                    syncSection(
+                        sync = syncState,
+                        canSync = false,
+                        onSync = {},
+                        onRemove = { confirmRemove = true }
+                    )
+                }
             }
         }
     )
+
+    if (confirmRemove) {
+        RemoveImportedDialog(
+            onConfirm = {
+                confirmRemove = false
+                viewModel.removeImportedClasses()
+            },
+            onDismiss = { confirmRemove = false }
+        )
+    }
 
     if (showSemesterDialog) {
         SemesterRangeDialog(
@@ -410,9 +453,9 @@ private fun LazyListScope.seriesSection(
         is LoadState.Loaded -> seriesItems(series.value, onOpen)
     }
 
-    item(key = "preview_only_note") {
+    item(key = "not_used_yet_note") {
         HintText(
-            text = stringResource(R.string.calendar_sync_preview_only),
+            text = stringResource(R.string.calendar_sync_not_used_yet),
             modifier = Modifier.padding(horizontal = 25.dp, vertical = 20.dp)
         )
     }

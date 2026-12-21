@@ -74,7 +74,34 @@
     <string name="calendar_sync_status_mapped">Linked to %s</string>
     <string name="calendar_sync_status_excluded">Excluded</string>
     <string name="calendar_sync_status_subject_deleted">Linked subject was deleted</string>
-    <string name="calendar_sync_preview_only">Links are saved, but nothing is imported into your timetable yet.</string>
+    <string name="calendar_sync_not_used_yet">Imported classes aren\'t shown in your timetable, reminders or attendance yet.</string>
+
+    <!-- Imported classes (sync) -->
+    <string name="calendar_sync_imported_header">Imported classes</string>
+    <string name="calendar_sync_sync_now">Sync now</string>
+    <string name="calendar_sync_never_synced">Not synced yet</string>
+    <string name="calendar_sync_last_synced">Last synced %1$s</string>
+    <plurals name="calendar_sync_upcoming_count">
+        <item quantity="one">%d upcoming class</item>
+        <item quantity="other">%d upcoming classes</item>
+    </plurals>
+    <plurals name="calendar_sync_upcoming_cancelled">
+        <item quantity="one">%d cancelled in your calendar</item>
+        <item quantity="other">%d cancelled in your calendar</item>
+    </plurals>
+    <string name="calendar_sync_sync_hint">Sync imports the classes of linked events. A class that disappears from your calendar is marked cancelled, not deleted. Classes that have already started are never changed, and nothing changes if your calendar can\'t be read completely.</string>
+    <string name="calendar_sync_done">Sync complete. Added: %1$d, changed: %2$d, cancelled: %3$d, removed: %4$d</string>
+    <string name="calendar_sync_failed_not_enabled">Couldn\'t sync: calendar integration is off.</string>
+    <string name="calendar_sync_failed_permission">Couldn\'t sync: calendar access isn\'t allowed. Nothing was changed.</string>
+    <string name="calendar_sync_failed_unavailable">Couldn\'t read your calendars. Nothing was changed; try again later.</string>
+    <string name="calendar_sync_remove_imported">Remove upcoming imported classes</string>
+    <string name="calendar_sync_remove_title">Remove imported classes?</string>
+    <string name="calendar_sync_remove_message">Upcoming classes imported from your calendar will be removed. Past classes, subjects, attendance and your timetable are kept. Linked events are imported again at the next sync unless you unlink them or turn off calendar integration.</string>
+    <string name="calendar_sync_remove">Remove</string>
+    <plurals name="calendar_sync_removed">
+        <item quantity="one">%d imported class removed</item>
+        <item quantity="other">%d imported classes removed</item>
+    </plurals>
 
     <!-- Mapping sheet -->
     <string name="calendar_sync_use_suggestion">Link to %s</string>

@@ -4,6 +4,10 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import `in`.hridayan.driftly.calendarsync.domain.CalendarPreviewBuilder
+import `in`.hridayan.driftly.calendarsync.domain.CalendarSeriesReader
+import `in`.hridayan.driftly.calendarsync.domain.CalendarSyncEngine
+import `in`.hridayan.driftly.calendarsync.domain.CalendarSyncResult
+import `in`.hridayan.driftly.calendarsync.domain.LoadedEvents
 import `in`.hridayan.driftly.calendarsync.domain.CalendarSelection
 import `in`.hridayan.driftly.calendarsync.domain.EventSeries
 import `in`.hridayan.driftly.calendarsync.domain.EventSeriesGrouper
@@ -15,6 +19,9 @@ import `in`.hridayan.driftly.calendarsync.domain.SeriesMappingState
 import `in`.hridayan.driftly.calendarsync.domain.SeriesMappings
 import `in`.hridayan.driftly.calendarsync.domain.SubjectRef
 import `in`.hridayan.driftly.calendarsync.domain.model.CalendarReadResult
+import `in`.hridayan.driftly.calendarsync.domain.model.CalendarSyncStatus
+import `in`.hridayan.driftly.calendarsync.domain.model.SyncFailure
+import `in`.hridayan.driftly.calendarsync.domain.repository.CalendarSyncRepository
 import `in`.hridayan.driftly.calendarsync.domain.model.DeviceCalendar
 import `in`.hridayan.driftly.calendarsync.domain.repository.DeviceCalendarRepository
 import `in`.hridayan.driftly.core.data.model.SubjectEntity
@@ -31,8 +38,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.flow.flatMapLatest
 import java.time.ZoneId
 import javax.inject.Inject
 
@@ -50,12 +56,6 @@ data class CalendarPermissionState(
 )
 
 /** Events read for the current window, before mappings are applied. */
-data class LoadedEvents(
-    val series: List<EventSeries>,
-    val hiddenAllDayCount: Int,
-    val hiddenCancelledCount: Int
-)
-
 data class SeriesItem(
     val series: EventSeries,
     val mapping: SeriesMappingState,
@@ -88,6 +88,22 @@ data class CalendarIntegrationUiState(
 
 private data class RefreshStatus(val isRefreshing: Boolean = false, val failed: Boolean = false)
 
+data class CalendarSyncUiState(
+    val isSyncing: Boolean = false,
+    val status: CalendarSyncStatus = CalendarSyncStatus(),
+    val upcomingCount: Int = 0,
+    val upcomingCancelledCount: Int = 0
+) {
+    val hasImported: Boolean get() = upcomingCount + upcomingCancelledCount > 0
+}
+
+/** One-shot results of user actions, shown as a short message. */
+sealed interface CalendarSyncMessage {
+    data class Synced(val added: Int, val changed: Int, val cancelled: Int, val removed: Int) : CalendarSyncMessage
+    data class SyncFailed(val reason: SyncFailure) : CalendarSyncMessage
+    data class Removed(val count: Int) : CalendarSyncMessage
+}
+
 sealed interface CreateSubjectResult {
     data object Created : CreateSubjectResult
     data object EmptyName : CreateSubjectResult
@@ -97,13 +113,16 @@ sealed interface CreateSubjectResult {
 /**
  * Calendar integration settings: opt-in, permission, calendar selection, semester range and
  * event-series-to-subject mapping. Reads calendars only; the only data it writes are its own
- * settings and, when the user confirms, a new subject. Nothing is imported into the timetable.
+ * settings, links and imported class sessions, and, when the user confirms, a new subject.
  */
 @HiltViewModel
 class CalendarIntegrationViewModel @Inject constructor(
     private val settingsRepository: SettingsRepository,
     private val calendarRepository: DeviceCalendarRepository,
-    private val subjectRepository: SubjectRepository
+    private val subjectRepository: SubjectRepository,
+    private val seriesReader: CalendarSeriesReader,
+    private val syncEngine: CalendarSyncEngine,
+    syncRepository: CalendarSyncRepository
 ) : ViewModel() {
 
     private val isEnabled = settingsRepository.getBoolean(SettingsKeys.CALENDAR_INTEGRATION_ENABLED)
@@ -111,8 +130,7 @@ class CalendarIntegrationViewModel @Inject constructor(
         .map { CalendarSelection.decode(it) }
     private val semester = settingsRepository.getString(SettingsKeys.CALENDAR_SEMESTER_RANGE)
         .map { SemesterRanges.decode(it) }
-    private val mappings = settingsRepository.getString(SettingsKeys.CALENDAR_SERIES_MAPPINGS)
-        .map { SeriesMappings.decode(it) }
+    private val mappings = syncRepository.observeMappings()
     private val subjects: Flow<List<SubjectRef>> = subjectRepository.getAllSubjects()
         .map { list -> list.map { SubjectRef(it.id, it.subject, it.subjectCode) } }
 
@@ -123,7 +141,24 @@ class CalendarIntegrationViewModel @Inject constructor(
     private val refreshStatus = MutableStateFlow(RefreshStatus())
 
     private var loadJob: Job? = null
-    private val mappingsMutex = Mutex()
+
+    private val isSyncing = MutableStateFlow(false)
+    private val countsRefresh = MutableStateFlow(0)
+
+    private val _messages = MutableStateFlow<CalendarSyncMessage?>(null)
+    val messages: StateFlow<CalendarSyncMessage?> = _messages
+
+    /** Counts are "from now", so they're re-queried after each sync or removal. */
+    @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+    private val upcomingCounts = countsRefresh.flatMapLatest {
+        syncRepository.observeUpcomingCounts(System.currentTimeMillis())
+    }
+
+    val syncState: StateFlow<CalendarSyncUiState> = combine(
+        isSyncing, syncRepository.observeSyncStatus(), upcomingCounts
+    ) { syncing, status, (upcoming, cancelled) ->
+        CalendarSyncUiState(syncing, status, upcoming, cancelled)
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), CalendarSyncUiState())
 
     private data class Settings(
         val enabled: Boolean,
@@ -229,12 +264,64 @@ class CalendarIntegrationViewModel @Inject constructor(
         }
     }
 
-    fun mapSeries(series: EventSeries, subjectId: Int) =
-        updateMappings { SeriesMappings.mapTo(it, series, subjectId) }
+    fun mapSeries(series: EventSeries, subjectId: Int) {
+        viewModelScope.launch {
+            syncEngine.saveMapping(SeriesMapping(series.key, series.title, subjectId = subjectId))
+            countsRefresh.value++
+        }
+    }
 
-    fun excludeSeries(series: EventSeries) = updateMappings { SeriesMappings.exclude(it, series) }
+    fun excludeSeries(series: EventSeries) {
+        viewModelScope.launch {
+            syncEngine.saveMapping(SeriesMapping(series.key, series.title, excluded = true))
+            countsRefresh.value++
+        }
+    }
 
-    fun clearSeriesMapping(series: EventSeries) = updateMappings { SeriesMappings.clear(it, series) }
+    fun clearSeriesMapping(series: EventSeries) {
+        viewModelScope.launch {
+            syncEngine.removeMapping(series.key)
+            countsRefresh.value++
+        }
+    }
+
+    /** Imports classes from linked series. Stored classes change only after a complete read. */
+    fun syncNow() {
+        if (isSyncing.value) return
+        viewModelScope.launch {
+            isSyncing.value = true
+            try {
+                _messages.value = when (val result = syncEngine.sync()) {
+                    is CalendarSyncResult.Success -> CalendarSyncMessage.Synced(
+                        added = result.changes.addedCount,
+                        changed = result.changes.changedCount,
+                        cancelled = result.changes.cancelledCount,
+                        removed = result.changes.removedCount
+                    )
+                    is CalendarSyncResult.Failed -> {
+                        if (result.reason == SyncFailure.PERMISSION_MISSING) onPermissionLost()
+                        CalendarSyncMessage.SyncFailed(result.reason)
+                    }
+                }
+            } finally {
+                isSyncing.value = false
+                countsRefresh.value++
+            }
+        }
+    }
+
+    /** Removes imported classes that haven't started yet. Everything else is kept. */
+    fun removeImportedClasses() {
+        viewModelScope.launch {
+            val removed = syncEngine.removeFutureSessions()
+            countsRefresh.value++
+            _messages.value = CalendarSyncMessage.Removed(removed)
+        }
+    }
+
+    fun onMessageShown() {
+        _messages.value = null
+    }
 
     /** Creates a subject named [name] (after the user confirmed it) and maps [series] to it. */
     fun createSubjectAndMap(
@@ -266,26 +353,9 @@ class CalendarIntegrationViewModel @Inject constructor(
                 .maxByOrNull { it.id }
                 ?: return@launch
 
-            mappingsMutex.withLock {
-                saveMappings(SeriesMappings.mapTo(mappings.first(), series, created.id))
-            }
+            syncEngine.saveMapping(SeriesMapping(series.key, series.title, subjectId = created.id))
             onResult(CreateSubjectResult.Created)
         }
-    }
-
-    private fun updateMappings(
-        change: (Map<String, SeriesMapping>) -> Map<String, SeriesMapping>
-    ) {
-        viewModelScope.launch {
-            mappingsMutex.withLock { saveMappings(change(mappings.first())) }
-        }
-    }
-
-    private suspend fun saveMappings(updated: Map<String, SeriesMapping>) {
-        settingsRepository.setString(
-            SettingsKeys.CALENDAR_SERIES_MAPPINGS,
-            SeriesMappings.encode(updated.values)
-        )
     }
 
     private suspend fun reloadEvents(
@@ -317,37 +387,14 @@ class CalendarIntegrationViewModel @Inject constructor(
         val window = range?.let { SemesterRanges.window(it, zone) }
             ?: CalendarPreviewBuilder.upcomingWindow(System.currentTimeMillis(), zone)
 
-        val instances = when (
-            val result = calendarRepository.getInstances(ids, window.startMillis, window.endMillis)
-        ) {
-            is CalendarReadResult.Success -> result.data
-            CalendarReadResult.PermissionMissing -> return onPermissionLost()
-            CalendarReadResult.Unavailable -> return onReadFailed(events)
+        when (val result = seriesReader.read(allCalendars, ids, window)) {
+            is CalendarReadResult.Success -> {
+                refreshStatus.value = RefreshStatus()
+                events.value = LoadState.Loaded(result.data)
+            }
+            CalendarReadResult.PermissionMissing -> onPermissionLost()
+            CalendarReadResult.Unavailable -> onReadFailed(events)
         }
-
-        val filtered = CalendarPreviewBuilder.build(instances, maxItems = Int.MAX_VALUE)
-        val eventIds = filtered.events.flatMap { listOfNotNull(it.eventId, it.originalEventId) }.toSet()
-
-        // Without identities, series would be keyed by title and saved mappings could appear
-        // lost; show an error instead so the user can retry.
-        val identities = when (val result = calendarRepository.getEventIdentities(eventIds)) {
-            is CalendarReadResult.Success -> result.data
-            CalendarReadResult.PermissionMissing -> return onPermissionLost()
-            CalendarReadResult.Unavailable -> return onReadFailed(events)
-        }
-
-        refreshStatus.value = RefreshStatus()
-        events.value = LoadState.Loaded(
-            LoadedEvents(
-                series = EventSeriesGrouper.group(
-                    instances = filtered.events,
-                    identities = identities,
-                    calendarKeys = allCalendars.associate { it.id to it.stableKey }
-                ),
-                hiddenAllDayCount = filtered.hiddenAllDayCount,
-                hiddenCancelledCount = filtered.hiddenCancelledCount
-            )
-        )
     }
 
     private fun overview(

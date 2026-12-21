@@ -64,6 +64,9 @@ enum class SettingsKeys(val default: Any?) {
     CALENDAR_SELECTED_CALENDARS(""),
     // "yyyy-mm-dd/yyyy-mm-dd", or empty for the default upcoming window.
     CALENDAR_SEMESTER_RANGE(""),
-    // User-confirmed event series decisions (JSON list of SeriesMapping).
-    CALENDAR_SERIES_MAPPINGS("")
+    // Legacy: series links from an earlier development build. Copied into the
+    // calendar_series_links table on first use, then cleared.
+    CALENDAR_SERIES_MAPPINGS(""),
+    // Last calendar sync time and outcome (JSON CalendarSyncStatus). App state, not a preference.
+    CALENDAR_SYNC_STATUS("")
 }

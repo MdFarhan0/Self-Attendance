@@ -4,7 +4,9 @@ import dagger.Binds
 import dagger.Module
 import dagger.hilt.InstallIn
 import dagger.hilt.components.SingletonComponent
+import `in`.hridayan.driftly.calendarsync.data.CalendarSyncRepositoryImpl
 import `in`.hridayan.driftly.calendarsync.data.DeviceCalendarRepositoryImpl
+import `in`.hridayan.driftly.calendarsync.domain.repository.CalendarSyncRepository
 import `in`.hridayan.driftly.calendarsync.domain.repository.DeviceCalendarRepository
 import `in`.hridayan.driftly.core.data.repository.AttendanceRepositoryImpl
 import `in`.hridayan.driftly.core.data.repository.ClassScheduleRepositoryImpl
@@ -48,5 +50,11 @@ abstract class RepositoryModule {
     abstract fun bindDeviceCalendarRepository(
         deviceCalendarRepositoryImpl: DeviceCalendarRepositoryImpl
     ): DeviceCalendarRepository
+
+    @Binds
+    @Singleton
+    abstract fun bindCalendarSyncRepository(
+        calendarSyncRepositoryImpl: CalendarSyncRepositoryImpl
+    ): CalendarSyncRepository
 }
 
