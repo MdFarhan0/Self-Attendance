@@ -49,7 +49,10 @@ class ClassAlarmReceiver : BroadcastReceiver() {
 
                 if (isEnabled) {
                     val isHoliday = `in`.hridayan.driftly.core.utils.HolidayHelper.isHolidayModeActive(context)
-                    if (!isHoliday) {
+                    // Skipped if an imported calendar class replaced or cancelled it today.
+                    val overridden = `in`.hridayan.driftly.calendarsync.reminders.ManualClassOverrides
+                        .isOverridden(context, subjectId, startTime, endTime)
+                    if (!isHoliday && !overridden) {
                         showNotification(context, subjectId, scheduleId, subjectName, startTime, endTime, location)
                     }
                 }

@@ -125,6 +125,20 @@ internal fun LazyListScope.syncSection(
         }
     }
 
+    val lastSuccess = sync.status.lastSuccessMillis
+    if (canSync && sync.hasImported && lastSuccess != null &&
+        System.currentTimeMillis() - lastSuccess > STALE_AFTER_MILLIS
+    ) {
+        item(key = "sync_stale") {
+            Text(
+                text = stringResource(R.string.calendar_sync_stale),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.error,
+                modifier = Modifier.padding(start = 25.dp, end = 25.dp, top = 10.dp)
+            )
+        }
+    }
+
     if (sync.hasImported) {
         item(key = "sync_remove") {
             TextButton(
@@ -143,6 +157,9 @@ internal fun LazyListScope.syncSection(
         )
     }
 }
+
+/** Imported classes older than this since the last successful sync may be out of date. */
+private const val STALE_AFTER_MILLIS = 3L * 24 * 60 * 60 * 1000
 
 @Composable
 internal fun RemoveImportedDialog(onConfirm: () -> Unit, onDismiss: () -> Unit) {

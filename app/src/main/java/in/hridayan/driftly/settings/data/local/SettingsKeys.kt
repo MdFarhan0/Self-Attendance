@@ -69,5 +69,7 @@ enum class SettingsKeys(val default: Any?) {
     // calendar_series_links table on first use, then cleared.
     CALENDAR_SERIES_MAPPINGS(""),
     // Last calendar sync time and outcome (JSON CalendarSyncStatus). App state, not a preference.
-    CALENDAR_SYNC_STATUS("")
+    CALENDAR_SYNC_STATUS(""),
+    // Ids of imported classes with a reminder alarm set (JSON list), so stale ones can be cancelled.
+    CALENDAR_SESSION_ALARM_IDS("")
 }

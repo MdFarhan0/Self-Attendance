@@ -74,7 +74,7 @@
     <string name="calendar_sync_status_mapped">Linked to %s</string>
     <string name="calendar_sync_status_excluded">Excluded</string>
     <string name="calendar_sync_status_subject_deleted">Linked subject was deleted</string>
-    <string name="calendar_sync_not_used_yet">Imported classes aren\'t shown in your timetable, reminders or attendance yet.</string>
+    <string name="calendar_sync_not_used_yet">Imported classes get class reminders and sync automatically in the background. They aren\'t shown on the Home screen or used for attendance yet.</string>
 
     <!-- Imported classes (sync) -->
     <string name="calendar_sync_imported_header">Imported classes</string>
@@ -90,6 +90,7 @@
         <item quantity="other">%d cancelled in your calendar</item>
     </plurals>
     <string name="calendar_sync_sync_hint">Sync imports the classes of linked events. A class that disappears from your calendar is marked cancelled, not deleted. Classes that have already started are never changed, and nothing changes if your calendar can\'t be read completely.</string>
+    <string name="calendar_sync_stale">Imported classes haven\'t been updated for more than 3 days and may be out of date. Reminders still use them.</string>
     <string name="calendar_sync_done">Sync complete. Added: %1$d, changed: %2$d, cancelled: %3$d, removed: %4$d</string>
     <string name="calendar_sync_failed_not_enabled">Couldn\'t sync: calendar integration is off.</string>
     <string name="calendar_sync_failed_permission">Couldn\'t sync: calendar access isn\'t allowed. Nothing was changed.</string>

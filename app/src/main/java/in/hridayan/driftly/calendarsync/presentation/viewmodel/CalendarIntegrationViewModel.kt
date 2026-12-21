@@ -24,6 +24,7 @@ import `in`.hridayan.driftly.calendarsync.domain.model.SyncFailure
 import `in`.hridayan.driftly.calendarsync.domain.repository.CalendarSyncRepository
 import `in`.hridayan.driftly.calendarsync.domain.model.DeviceCalendar
 import `in`.hridayan.driftly.calendarsync.domain.repository.DeviceCalendarRepository
+import `in`.hridayan.driftly.calendarsync.work.CalendarSyncCoordinator
 import `in`.hridayan.driftly.core.data.model.SubjectEntity
 import `in`.hridayan.driftly.core.domain.repository.SubjectRepository
 import `in`.hridayan.driftly.settings.data.local.SettingsKeys
@@ -122,6 +123,7 @@ class CalendarIntegrationViewModel @Inject constructor(
     private val subjectRepository: SubjectRepository,
     private val seriesReader: CalendarSeriesReader,
     private val syncEngine: CalendarSyncEngine,
+    private val coordinator: CalendarSyncCoordinator,
     syncRepository: CalendarSyncRepository
 ) : ViewModel() {
 
@@ -232,6 +234,8 @@ class CalendarIntegrationViewModel @Inject constructor(
         viewModelScope.launch {
             settingsRepository.setBoolean(SettingsKeys.CALENDAR_INTEGRATION_ENABLED, enabled)
             refresh()
+            // Starts or stops background sync and reminders; a fresh sync when turned on.
+            if (enabled) coordinator.requestSync() else coordinator.syncAndRefresh()
         }
     }
 
@@ -252,6 +256,7 @@ class CalendarIntegrationViewModel @Inject constructor(
                 CalendarSelection.encode(updated)
             )
             reloadEvents(selected = updated)
+            coordinator.requestSync()
         }
     }
 
@@ -261,12 +266,14 @@ class CalendarIntegrationViewModel @Inject constructor(
         viewModelScope.launch {
             settingsRepository.setString(SettingsKeys.CALENDAR_SEMESTER_RANGE, SemesterRanges.encode(range))
             reloadEvents(range = range)
+            coordinator.requestSync()
         }
     }
 
     fun mapSeries(series: EventSeries, subjectId: Int) {
         viewModelScope.launch {
             syncEngine.saveMapping(SeriesMapping(series.key, series.title, subjectId = subjectId))
+            coordinator.refreshReminders()
             countsRefresh.value++
         }
     }
@@ -274,6 +281,7 @@ class CalendarIntegrationViewModel @Inject constructor(
     fun excludeSeries(series: EventSeries) {
         viewModelScope.launch {
             syncEngine.saveMapping(SeriesMapping(series.key, series.title, excluded = true))
+            coordinator.refreshReminders()
             countsRefresh.value++
         }
     }
@@ -281,6 +289,7 @@ class CalendarIntegrationViewModel @Inject constructor(
     fun clearSeriesMapping(series: EventSeries) {
         viewModelScope.launch {
             syncEngine.removeMapping(series.key)
+            coordinator.refreshReminders()
             countsRefresh.value++
         }
     }
@@ -291,7 +300,7 @@ class CalendarIntegrationViewModel @Inject constructor(
         viewModelScope.launch {
             isSyncing.value = true
             try {
-                _messages.value = when (val result = syncEngine.sync()) {
+                _messages.value = when (val result = coordinator.syncAndRefresh()) {
                     is CalendarSyncResult.Success -> CalendarSyncMessage.Synced(
                         added = result.changes.addedCount,
                         changed = result.changes.changedCount,
@@ -314,6 +323,7 @@ class CalendarIntegrationViewModel @Inject constructor(
     fun removeImportedClasses() {
         viewModelScope.launch {
             val removed = syncEngine.removeFutureSessions()
+            coordinator.refreshReminders()
             countsRefresh.value++
             _messages.value = CalendarSyncMessage.Removed(removed)
         }
@@ -354,6 +364,7 @@ class CalendarIntegrationViewModel @Inject constructor(
                 ?: return@launch
 
             syncEngine.saveMapping(SeriesMapping(series.key, series.title, subjectId = created.id))
+            coordinator.refreshReminders()
             onResult(CreateSubjectResult.Created)
         }
     }

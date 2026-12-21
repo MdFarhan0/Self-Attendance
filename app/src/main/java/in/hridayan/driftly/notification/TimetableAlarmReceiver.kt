@@ -57,7 +57,10 @@ class TimetableAlarmReceiver : BroadcastReceiver() {
                         booleanPreferencesKey(SettingsKeys.ENABLE_TIMETABLE_NOTIFICATIONS.name)
                     ] ?: true
                     val isHoliday = `in`.hridayan.driftly.core.utils.HolidayHelper.isHolidayModeActive(appContext)
-                    if (notificationsEnabled && !isHoliday) {
+                    // Skipped if an imported calendar class replaced or cancelled it today.
+                    val overridden = `in`.hridayan.driftly.calendarsync.reminders.ManualClassOverrides
+                        .isOverridden(appContext, subjectId, startTime, endTime)
+                    if (notificationsEnabled && !isHoliday && !overridden) {
                         showNotification(appContext, subjectId, subjectName, startTime, endTime, location, scheduleId)
                     }
                 } finally {

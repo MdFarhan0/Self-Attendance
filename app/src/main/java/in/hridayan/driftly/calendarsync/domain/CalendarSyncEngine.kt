@@ -42,6 +42,8 @@ class CalendarSyncEngine @Inject constructor(
         zone: ZoneId = ZoneId.systemDefault()
     ): CalendarSyncResult = lock.withLock {
         val result = runSync(nowMillis, zone)
+        // With the integration off nothing was attempted; keep the last real outcome.
+        if (result == CalendarSyncResult.Failed(SyncFailure.NOT_ENABLED)) return@withLock result
         val previous = syncRepository.observeSyncStatus().first()
         syncRepository.saveSyncStatus(
             when (result) {

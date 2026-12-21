@@ -41,6 +41,21 @@ interface CalendarSyncDao {
     @Query("SELECT * FROM calendar_sessions")
     suspend fun getAllSessionsOnce(): List<CalendarSessionEntity>
 
+    @Query("SELECT * FROM calendar_sessions WHERE id = :id")
+    suspend fun getSessionById(id: Long): CalendarSessionEntity?
+
+    @Query("SELECT * FROM calendar_sessions WHERE subjectId = :subjectId AND date = :date")
+    suspend fun getSessionsForSubjectOnDate(subjectId: Int, date: String): List<CalendarSessionEntity>
+
+    @Query("SELECT * FROM calendar_sessions WHERE startMillis > :fromMillis AND startMillis <= :toMillis AND cancelled = 0")
+    suspend fun getScheduledSessionsBetween(fromMillis: Long, toMillis: Long): List<CalendarSessionEntity>
+
+    @Query("SELECT * FROM calendar_sessions WHERE date IN (:dates)")
+    fun observeSessionsOnDates(dates: List<String>): Flow<List<CalendarSessionEntity>>
+
+    @Query("SELECT * FROM calendar_sessions WHERE date >= :fromDate AND date <= :toDate")
+    suspend fun getSessionsBetweenDates(fromDate: String, toDate: String): List<CalendarSessionEntity>
+
     @Query("SELECT COUNT(*) FROM calendar_sessions WHERE startMillis > :nowMillis AND cancelled = 0")
     fun observeUpcomingCount(nowMillis: Long): Flow<Int>
 
