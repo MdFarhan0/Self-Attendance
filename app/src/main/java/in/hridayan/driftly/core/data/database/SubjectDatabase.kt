@@ -1,9 +1,7 @@
 package `in`.hridayan.driftly.core.data.database
 
 
-import android.content.Context
 import androidx.room.Database
-import androidx.room.Room
 import androidx.room.RoomDatabase
 import androidx.room.TypeConverters
 import `in`.hridayan.driftly.calendarsync.data.local.CalendarSeriesLinkEntity
@@ -30,27 +28,5 @@ abstract class SubjectDatabase : RoomDatabase() {
     abstract fun attendanceDao(): AttendanceDao
     abstract fun classScheduleDao(): ClassScheduleDao
     abstract fun calendarSyncDao(): CalendarSyncDao
-
-    companion object {
-        @Volatile
-        private var INSTANCE: SubjectDatabase? = null
-
-        /**
-         * Get database instance for non-DI contexts (e.g., BroadcastReceiver)
-         */
-        fun getDatabase(context: Context): SubjectDatabase {
-            return INSTANCE ?: synchronized(this) {
-                val instance = Room.databaseBuilder(
-                    context.applicationContext,
-                    SubjectDatabase::class.java,
-                    "subject_database"
-                )
-                    .fallbackToDestructiveMigration(true)
-                    .build()
-                INSTANCE = instance
-                instance
-            }
-        }
-    }
 }
 
