@@ -6,7 +6,7 @@ import android.content.Context
 import android.content.Intent
 import dagger.hilt.android.qualifiers.ApplicationContext
 import `in`.hridayan.driftly.calendarsync.data.local.CalendarSessionEntity
-import `in`.hridayan.driftly.calendarsync.data.local.CalendarSyncDao
+import `in`.hridayan.driftly.calendarsync.domain.repository.CalendarSyncRepository
 import `in`.hridayan.driftly.calendarsync.domain.SessionAlarmPlanner
 import `in`.hridayan.driftly.core.domain.repository.SubjectRepository
 import `in`.hridayan.driftly.notification.TimetableAlarmScheduler
@@ -30,7 +30,7 @@ import javax.inject.Singleton
 @Singleton
 class CalendarSessionAlarmScheduler @Inject constructor(
     @param:ApplicationContext private val context: Context,
-    private val dao: CalendarSyncDao,
+    private val syncRepository: CalendarSyncRepository,
     private val subjectRepository: SubjectRepository,
     private val settingsRepository: SettingsRepository
 ) {
@@ -38,11 +38,13 @@ class CalendarSessionAlarmScheduler @Inject constructor(
     private val idsSerializer = ListSerializer(Long.serializer())
 
     suspend fun refresh(nowMillis: Long = System.currentTimeMillis()) = lock.withLock {
-        val enabled = settingsRepository.getBoolean(SettingsKeys.CALENDAR_INTEGRATION_ENABLED).first()
         val previous = decodeIds(settingsRepository.getString(SettingsKeys.CALENDAR_SESSION_ALARM_IDS).first())
 
-        val planned = if (!enabled) emptyList() else SessionAlarmPlanner.plan(
-            sessions = dao.getScheduledSessionsBetween(nowMillis, nowMillis + SessionAlarmPlanner.HORIZON_MILLIS),
+        // Empty while integration is off, so every alarm is cancelled.
+        val planned = SessionAlarmPlanner.plan(
+            sessions = syncRepository.getActiveScheduledSessionsBetween(
+                nowMillis, nowMillis + SessionAlarmPlanner.HORIZON_MILLIS
+            ),
             nowMillis = nowMillis,
             existingSubjectIds = subjectRepository.getAllSubjectsOnce().map { it.id }.toSet()
         )

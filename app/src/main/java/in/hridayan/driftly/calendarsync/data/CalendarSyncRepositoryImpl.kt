@@ -11,6 +11,8 @@ import `in`.hridayan.driftly.calendarsync.domain.repository.CalendarSyncReposito
 import `in`.hridayan.driftly.settings.data.local.SettingsKeys
 import `in`.hridayan.driftly.settings.domain.repository.SettingsRepository
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import `in`.hridayan.driftly.calendarsync.domain.CalendarSelection
+import `in`.hridayan.driftly.calendarsync.domain.EventSeriesGrouper
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
@@ -79,20 +81,37 @@ class CalendarSyncRepositoryImpl @Inject constructor(
     private val integrationEnabled get() =
         settingsRepository.getBoolean(SettingsKeys.CALENDAR_INTEGRATION_ENABLED)
 
-    override suspend fun getActiveSessionsBetweenDates(fromDate: String, toDate: String): List<CalendarSessionEntity> =
-        if (integrationEnabled.first()) dao.getSessionsBetweenDates(fromDate, toDate) else emptyList()
+    private val selectedCalendars =
+        settingsRepository.getString(SettingsKeys.CALENDAR_SELECTED_CALENDARS).map(CalendarSelection::decode)
+
+    /** Keeps classes of selected calendars (the DAO already requires a current link). */
+    private fun List<CalendarSessionEntity>.inCalendars(selected: Set<String>) =
+        filter { EventSeriesGrouper.calendarPart(it.seriesKey) in selected }
+
+    private suspend fun active(read: suspend () -> List<CalendarSessionEntity>): List<CalendarSessionEntity> =
+        if (integrationEnabled.first()) read().inCalendars(selectedCalendars.first()) else emptyList()
 
     @OptIn(ExperimentalCoroutinesApi::class)
-    override fun observeActiveSessionsForSubject(subjectId: Int): Flow<List<CalendarSessionEntity>> =
+    private fun activeFlow(read: () -> Flow<List<CalendarSessionEntity>>): Flow<List<CalendarSessionEntity>> =
         integrationEnabled.flatMapLatest { enabled ->
-            if (enabled) dao.observeSessionsForSubject(subjectId) else flowOf(emptyList())
+            if (!enabled) flowOf(emptyList())
+            else combine(read(), selectedCalendars) { sessions, selected -> sessions.inCalendars(selected) }
         }
 
-    @OptIn(ExperimentalCoroutinesApi::class)
-    override fun observeActiveSessionsOnDates(dates: List<String>): Flow<List<CalendarSessionEntity>> =
-        integrationEnabled.flatMapLatest { enabled ->
-            if (enabled) dao.observeSessionsOnDates(dates) else flowOf(emptyList())
-        }
+    override suspend fun getActiveSessionsBetweenDates(fromDate: String, toDate: String) =
+        active { dao.getLinkedSessionsBetweenDates(fromDate, toDate) }
+
+    override fun observeActiveSessionsForSubject(subjectId: Int) =
+        activeFlow { dao.observeLinkedSessionsForSubject(subjectId) }
+
+    override fun observeActiveSessionsOnDates(dates: List<String>) =
+        activeFlow { dao.observeLinkedSessionsOnDates(dates) }
+
+    override suspend fun getActiveSessionsForSubjectOnDate(subjectId: Int, date: String) =
+        active { dao.getLinkedSessionsForSubjectOnDate(subjectId, date) }
+
+    override suspend fun getActiveScheduledSessionsBetween(fromMillis: Long, toMillis: Long) =
+        active { dao.getLinkedScheduledSessionsBetween(fromMillis, toMillis) }
 
     override suspend fun applySessionChanges(changes: SessionChanges) {
         if (changes.isEmpty) return

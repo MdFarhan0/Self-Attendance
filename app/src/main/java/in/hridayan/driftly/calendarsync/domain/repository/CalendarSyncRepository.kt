@@ -19,14 +19,24 @@ interface CalendarSyncRepository {
 
     suspend fun getSessionsOnce(): List<CalendarSessionEntity>
 
-    /** Imported classes on dates in [fromDate]..[toDate]; none while calendar integration is off. */
+    // "Active" imported classes: integration on, series still linked to that subject, and
+    // calendar still selected. None while calendar integration is off.
+
+    /** Active imported classes on dates in [fromDate]..[toDate]. */
     suspend fun getActiveSessionsBetweenDates(fromDate: String, toDate: String): List<CalendarSessionEntity>
 
-    /** All imported classes of one subject, by start; none while calendar integration is off. */
+    /** Active imported classes of one subject, by start. */
     fun observeActiveSessionsForSubject(subjectId: Int): Flow<List<CalendarSessionEntity>>
 
-    /** Imported classes on [dates]; none while calendar integration is off. */
+    /** Active imported classes on [dates]. */
     fun observeActiveSessionsOnDates(dates: List<String>): Flow<List<CalendarSessionEntity>>
+
+    /** Active imported classes of one subject on [date]. */
+    suspend fun getActiveSessionsForSubjectOnDate(subjectId: Int, date: String): List<CalendarSessionEntity>
+
+    /** Active imported classes that start after [fromMillis] and by [toMillis], not cancelled. */
+    suspend fun getActiveScheduledSessionsBetween(fromMillis: Long, toMillis: Long): List<CalendarSessionEntity>
+
     suspend fun applySessionChanges(changes: SessionChanges)
 
     /** Upcoming imported sessions: (scheduled, cancelled). */

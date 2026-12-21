@@ -44,20 +44,24 @@ interface CalendarSyncDao {
     @Query("SELECT * FROM calendar_sessions WHERE id = :id")
     suspend fun getSessionById(id: Long): CalendarSessionEntity?
 
-    @Query("SELECT * FROM calendar_sessions WHERE subjectId = :subjectId AND date = :date")
-    suspend fun getSessionsForSubjectOnDate(subjectId: Int, date: String): List<CalendarSessionEntity>
+    // "Linked" sessions: their series is still linked to the same subject (not unlinked,
+    // relinked or excluded). Sessions of an unlinked series that had started are kept as
+    // history, but no longer drive reminders, the timetable or automatic marking.
 
-    @Query("SELECT * FROM calendar_sessions WHERE startMillis > :fromMillis AND startMillis <= :toMillis AND cancelled = 0")
-    suspend fun getScheduledSessionsBetween(fromMillis: Long, toMillis: Long): List<CalendarSessionEntity>
+    @Query("$LINKED_SESSIONS WHERE s.subjectId = :subjectId AND s.date = :date")
+    suspend fun getLinkedSessionsForSubjectOnDate(subjectId: Int, date: String): List<CalendarSessionEntity>
 
-    @Query("SELECT * FROM calendar_sessions WHERE subjectId = :subjectId ORDER BY startMillis")
-    fun observeSessionsForSubject(subjectId: Int): Flow<List<CalendarSessionEntity>>
+    @Query("$LINKED_SESSIONS WHERE s.startMillis > :fromMillis AND s.startMillis <= :toMillis AND s.cancelled = 0")
+    suspend fun getLinkedScheduledSessionsBetween(fromMillis: Long, toMillis: Long): List<CalendarSessionEntity>
 
-    @Query("SELECT * FROM calendar_sessions WHERE date IN (:dates)")
-    fun observeSessionsOnDates(dates: List<String>): Flow<List<CalendarSessionEntity>>
+    @Query("$LINKED_SESSIONS WHERE s.subjectId = :subjectId ORDER BY s.startMillis")
+    fun observeLinkedSessionsForSubject(subjectId: Int): Flow<List<CalendarSessionEntity>>
 
-    @Query("SELECT * FROM calendar_sessions WHERE date >= :fromDate AND date <= :toDate")
-    suspend fun getSessionsBetweenDates(fromDate: String, toDate: String): List<CalendarSessionEntity>
+    @Query("$LINKED_SESSIONS WHERE s.date IN (:dates)")
+    fun observeLinkedSessionsOnDates(dates: List<String>): Flow<List<CalendarSessionEntity>>
+
+    @Query("$LINKED_SESSIONS WHERE s.date >= :fromDate AND s.date <= :toDate")
+    suspend fun getLinkedSessionsBetweenDates(fromDate: String, toDate: String): List<CalendarSessionEntity>
 
     @Query("SELECT COUNT(*) FROM calendar_sessions WHERE startMillis > :nowMillis AND cancelled = 0")
     fun observeUpcomingCount(nowMillis: Long): Flow<Int>
@@ -119,5 +123,8 @@ interface CalendarSyncDao {
 
     companion object {
         private const val MAX_SQL_ARGS = 500
+        const val LINKED_SESSIONS = "SELECT s.* FROM calendar_sessions s " +
+            "INNER JOIN calendar_series_links l ON l.seriesKey = s.seriesKey " +
+            "AND l.subjectId = s.subjectId AND l.excluded = 0"
     }
 }

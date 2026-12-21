@@ -23,11 +23,11 @@ object ManualClassOverrides {
         date: LocalDate = LocalDate.now()
     ): Boolean = try {
         val entryPoint = EntryPointAccessors.fromApplication(context.applicationContext, CalendarSyncEntryPoint::class.java)
-        val enabled = entryPoint.settingsRepository().getBoolean(SettingsKeys.CALENDAR_INTEGRATION_ENABLED).first()
         val start = ScheduleResolver.parseTime(startTime)
         val end = ScheduleResolver.parseTime(endTime)
-        enabled && start != null && end != null && ScheduleResolver.isManualOverridden(
-            start, end, entryPoint.calendarSyncDao().getSessionsForSubjectOnDate(subjectId, date.toString())
+        // Active sessions only: none while calendar integration is off.
+        start != null && end != null && ScheduleResolver.isManualOverridden(
+            start, end, entryPoint.calendarSyncRepository().getActiveSessionsForSubjectOnDate(subjectId, date.toString())
         )
     } catch (_: Exception) {
         false
