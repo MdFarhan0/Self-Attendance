@@ -56,8 +56,8 @@ class BootCompletedReceiver : BroadcastReceiver() {
             val subject = try {
                 subjectDao.getSubjectById(schedule.subjectId).first()
             } catch (_: Exception) {
-                continue
-            }
+                null
+            } ?: continue
 
             TimetableAlarmScheduler.scheduleClassAlarms(
                 context = context,

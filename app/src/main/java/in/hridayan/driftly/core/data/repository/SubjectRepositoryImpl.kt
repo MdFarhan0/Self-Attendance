@@ -13,7 +13,7 @@ class SubjectRepositoryImpl @Inject constructor(
         return subjectDao.getAllSubjects()
     }
 
-    override fun getSubjectById(id: Int): Flow<SubjectEntity> {
+    override fun getSubjectById(id: Int): Flow<SubjectEntity?> {
         return subjectDao.getSubjectById(id)
     }
 

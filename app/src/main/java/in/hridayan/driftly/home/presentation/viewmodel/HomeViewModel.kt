@@ -203,7 +203,7 @@ class HomeViewModel @Inject constructor(
 
     val subjectCount: Flow<Int> = subjectRepository.getSubjectCount()
 
-    fun getSubjectById(subjectId: Int): Flow<SubjectEntity> {
+    fun getSubjectById(subjectId: Int): Flow<SubjectEntity?> {
         return subjectRepository.getSubjectById(subjectId)
     }
 
@@ -324,12 +324,13 @@ class HomeViewModel @Inject constructor(
                 val updatedSchedules = classScheduleRepository.getSchedulesForSubject(subjectId).first().map { it.toDomain() }
                 
                 // Schedule exact alarms using AlarmManager for precise timing
+                val subjectName = getSubjectById(subjectId).first()?.subject ?: return@launch
                 updatedSchedules.forEach { schedule ->
                     TimetableAlarmScheduler.scheduleClassAlarms(
                         context = context,
                         scheduleId = schedule.id,
                         subjectId = subjectId,
-                        subjectName = getSubjectById(subjectId).first().subject,
+                        subjectName = subjectName,
                         dayOfWeek = schedule.dayOfWeek,
                         startTime = schedule.startTime,
                         endTime = schedule.endTime,

@@ -82,7 +82,7 @@ class CalendarViewModel @Inject constructor(
         }
     }
 
-    fun getSubjectEntityById(subjectId: Int): Flow<SubjectEntity> {
+    fun getSubjectEntityById(subjectId: Int): Flow<SubjectEntity?> {
         return subjectRepository.getSubjectById(subjectId)
     }
 
