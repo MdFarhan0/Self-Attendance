@@ -85,7 +85,7 @@ class CalendarSyncEngine @Inject constructor(
         val selected = CalendarSelection.decode(
             settingsRepository.getString(SettingsKeys.CALENDAR_SELECTED_CALENDARS).first()
         )
-        val ids = CalendarSelection.resolveIds(calendars, selected)
+        val ids = CalendarSelection.resolveSyncableIds(calendars, selected)
         val window = SemesterRanges.decode(
             settingsRepository.getString(SettingsKeys.CALENDAR_SEMESTER_RANGE).first()
         )?.let { SemesterRanges.window(it, zone) }

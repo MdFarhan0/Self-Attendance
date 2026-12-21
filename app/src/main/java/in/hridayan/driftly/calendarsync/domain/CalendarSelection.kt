@@ -46,6 +46,14 @@ object CalendarSelection {
     fun resolveIds(calendars: List<DeviceCalendar>, selectedKeys: Set<String>): Set<Long> =
         calendars.filter { it.stableKey in selectedKeys }.map { it.id }.toSet()
 
+    /**
+     * Ids of the selected calendars that sync can rely on. A calendar whose sync is turned off on
+     * the device may have had its events removed or left stale, so reading it would make its
+     * classes look cancelled; its stored classes are left as they are, as for a missing calendar.
+     */
+    fun resolveSyncableIds(calendars: List<DeviceCalendar>, selectedKeys: Set<String>): Set<Long> =
+        calendars.filter { it.stableKey in selectedKeys && it.isSyncedToDevice }.map { it.id }.toSet()
+
     /** Selected keys whose calendar is no longer on the device (removed or account signed out). */
     fun missingKeys(calendars: List<DeviceCalendar>, selectedKeys: Set<String>): Set<String> =
         selectedKeys - calendars.map { it.stableKey }.toSet()

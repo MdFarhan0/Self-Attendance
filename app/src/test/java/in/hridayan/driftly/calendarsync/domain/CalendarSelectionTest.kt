@@ -8,14 +8,14 @@ import org.junit.Test
 
 class CalendarSelectionTest {
 
-    private fun calendar(id: Long, key: String) = DeviceCalendar(
+    private fun calendar(id: Long, key: String, synced: Boolean = true) = DeviceCalendar(
         id = id,
         stableKey = key,
         displayName = "Calendar $id",
         accountName = "student@example.com",
         accountType = "com.google",
         color = null,
-        isSyncedToDevice = true,
+        isSyncedToDevice = synced,
         isVisible = true
     )
 
@@ -69,6 +69,14 @@ class CalendarSelectionTest {
         val after = listOf(calendar(42, "k1"))
         assertEquals(setOf(10L), CalendarSelection.resolveIds(before, setOf("k1")))
         assertEquals(setOf(42L), CalendarSelection.resolveIds(after, setOf("k1")))
+    }
+
+    @Test
+    fun resolveSyncableIds_leavesOutCalendarsNotSyncedToTheDevice() {
+        val calendars = listOf(calendar(10, "k1"), calendar(11, "k2", synced = false), calendar(12, "k3"))
+        assertEquals(setOf(10L), CalendarSelection.resolveSyncableIds(calendars, setOf("k1", "k2")))
+        // The preview still lists it, so the user can see why it isn't used.
+        assertEquals(setOf(10L, 11L), CalendarSelection.resolveIds(calendars, setOf("k1", "k2")))
     }
 
     @Test

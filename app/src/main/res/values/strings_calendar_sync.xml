@@ -16,7 +16,7 @@
     <string name="calendar_sync_calendars">Calendars</string>
     <string name="calendar_sync_calendars_hint">Choose only the calendars that contain your classes, for example a dedicated semester calendar.</string>
     <string name="calendar_sync_no_calendars">No calendars found on this device.</string>
-    <string name="calendar_sync_not_synced">Not synced to this device</string>
+    <string name="calendar_sync_not_synced">Not synced to this device, so its classes aren\'t updated</string>
     <plurals name="calendar_sync_missing_selected">
         <item quantity="one">%d selected calendar is no longer available on this device.</item>
         <item quantity="other">%d selected calendars are no longer available on this device.</item>
