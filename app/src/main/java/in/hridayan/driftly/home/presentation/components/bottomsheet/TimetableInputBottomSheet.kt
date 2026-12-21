@@ -1,5 +1,20 @@
 package `in`.hridayan.driftly.home.presentation.components.bottomsheet
 
+import android.text.format.DateFormat
+import androidx.compose.material.icons.rounded.Schedule
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Surface
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TimeInput
+import androidx.compose.material3.TimePicker
+import androidx.compose.material3.TimePickerDialog
+import androidx.compose.material3.TimePickerDialogDefaults
+import androidx.compose.material3.TimePickerDisplayMode
+import androidx.compose.material3.rememberTimePickerState
+import androidx.compose.ui.res.stringResource
+import `in`.hridayan.driftly.R
+import `in`.hridayan.driftly.core.utils.TimeUtils
+import java.util.Locale
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -22,7 +37,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import `in`.hridayan.driftly.core.common.LocalWeakHaptic
 import `in`.hridayan.driftly.core.presentation.theme.adaptiveModalScrimColor
-import `in`.hridayan.driftly.core.presentation.components.picker.WheelPicker
 import `in`.hridayan.driftly.settings.data.local.SettingsKeys
 import `in`.hridayan.driftly.settings.data.local.provider.settingsDataStore
 import androidx.compose.ui.platform.LocalContext
@@ -41,135 +55,56 @@ fun TimetableInputBottomSheet(
     val scope = rememberCoroutineScope()
     val weakHaptic = LocalWeakHaptic.current
     
-    // Data Sources
     val days = listOf("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")
-    val hours = (1..12).map { it.toString() }
-    val minutes = (0..59 step 5).map { it.toString().padStart(2, '0') }
-    val amPm = listOf("AM", "PM")
-
-    // Define a local data class for initial state to avoid destructuring issues
-    data class InitialState(
-        val dayIndex: Int,
-        val startHourIdx: Int,
-        val startMinIdx: Int,
-        val startAmPm: Int,
-        val endHourIdx: Int,
-        val endMinIdx: Int,
-        val endAmPm: Int,
-        val location: String
-    )
-
-    // Parse initial schedule if editing
-    val initialState = remember(initialSchedule) {
-        if (initialSchedule != null) {
-            // Parse initial data
-            val dayIndex = initialSchedule.dayOfWeek - 1 // dayOfWeek is 1-7, index 0-6
-            
-            // Parse start time (format: "HH:mm")
-            val startParts = initialSchedule.startTime.split(":")
-            val startHour24 = startParts[0].toInt()
-            val startMinute = startParts[1].toInt()
-            val startAmPmValue = if (startHour24 >= 12) 1 else 0
-            val startHour12 = when {
-                startHour24 == 0 -> 12
-                startHour24 > 12 -> startHour24 - 12
-                else -> startHour24
-            }
-            val startHourIdx = startHour12 - 1
-            val startMinIdx = minutes.indexOfFirst { it.toInt() == startMinute }.coerceAtLeast(0)
-            
-            // Parse end time
-            val endParts = initialSchedule.endTime.split(":")
-            val endHour24 = endParts[0].toInt()
-            val endMinute = endParts[1].toInt()
-            val endAmPmValue = if (endHour24 >= 12) 1 else 0
-            val endHour12 = when {
-                endHour24 == 0 -> 12
-                endHour24 > 12 -> endHour24 - 12
-                else -> endHour24
-            }
-            val endHourIdx = endHour12 - 1
-            val endMinIdx = minutes.indexOfFirst { it.toInt() == endMinute }.coerceAtLeast(0)
-            
-            InitialState(dayIndex, startHourIdx, startMinIdx, startAmPmValue, endHourIdx, endMinIdx, endAmPmValue, initialSchedule.location ?: "")
-        } else {
-            InitialState(0, 8, 0, 0, 9, 0, 0, "")
-        }
-    }
-
-    // State
-    var selectedDayIndex by remember { mutableIntStateOf(initialState.dayIndex) }
-    var startHourIndex by remember { mutableIntStateOf(initialState.startHourIdx) }
-    var startMinuteIndex by remember { mutableIntStateOf(initialState.startMinIdx) }
-    var startAmPmIndex by remember { mutableIntStateOf(initialState.startAmPm) }
-    var endHourIndex by remember { mutableIntStateOf(initialState.endHourIdx) }
-    var endMinuteIndex by remember { mutableIntStateOf(initialState.endMinIdx) }
-    var endAmPmIndex by remember { mutableIntStateOf(initialState.endAmPm) }
-    var location by remember { mutableStateOf(initialState.location) }
-    
-    // Auto-fill Logic State (disable if editing)
-    var isEndTimeManuallySet by remember { mutableStateOf(initialSchedule != null) }
 
     // Settings
     val context = LocalContext.current
     val settings = context.settingsDataStore.data.collectAsState(initial = null).value
     val defaultDuration = settings?.get(intPreferencesKey(SettingsKeys.DEFAULT_CLASS_DURATION.name)) ?: 60
     val defaultStartMin = settings?.get(intPreferencesKey(SettingsKeys.DEFAULT_START_MINUTE.name)) ?: 45
-    
+
+    // State: times are minutes since midnight. A new class starts at 9:00 until the
+    // default start minute is loaded.
+    var selectedDayIndex by remember { mutableIntStateOf((initialSchedule?.dayOfWeek ?: 1) - 1) }
+    var startMinutes by remember { mutableIntStateOf(initialSchedule?.startTime?.let(::minutesOf) ?: (9 * 60)) }
+    var endMinutes by remember { mutableIntStateOf(initialSchedule?.endTime?.let(::minutesOf) ?: (10 * 60)) }
+    val location = initialSchedule?.location
+
+    // Auto-fill Logic State (disable if editing)
+    var isEndTimeManuallySet by remember { mutableStateOf(initialSchedule != null) }
+    var pickingTime by remember { mutableStateOf<TimeField?>(null) }
+
     // Initialize defaults on first load (only if NOT editing)
-    LaunchedEffect(Unit) {
-        if (initialSchedule == null) {
-            // Find close match for default Start Minute (e.g. 45 -> index of "45")
-            // minute list is 00, 05, ...
-            val targetMin = defaultStartMin.toString().padStart(2, '0')
-            val minIndex = minutes.indexOf(targetMin)
-            if (minIndex != -1) {
-                 startMinuteIndex = minIndex
-            }
+    LaunchedEffect(settings != null) {
+        if (initialSchedule == null && settings != null && defaultStartMin in 0..59) {
+            startMinutes = 9 * 60 + defaultStartMin
         }
     }
 
     // Auto-Calculate End Time when Start Time changes (if not manually set)
-    LaunchedEffect(startHourIndex, startMinuteIndex, startAmPmIndex) {
+    LaunchedEffect(startMinutes, defaultDuration) {
         if (!isEndTimeManuallySet) {
-            // Convert Start to Minutes
-            val sHr = hours[startHourIndex].toInt()
-            val sMin = minutes[startMinuteIndex].toInt()
-            val sIsPm = startAmPmIndex == 1
-            val sHr24 = when {
-                sIsPm && sHr != 12 -> sHr + 12
-                !sIsPm && sHr == 12 -> 0
-                else -> sHr
-            }
-            val startTotalMin = sHr24 * 60 + sMin
-            
-            // Add Duration
-            val endTotalMin = startTotalMin + defaultDuration
-            
-            // Convert back to Index
-            val eHr24 = (endTotalMin / 60) % 24
-            val eMin = endTotalMin % 60
-            
-            val eIsPm = eHr24 >= 12
-            val eHr12 = when {
-                eHr24 == 0 -> 12
-                eHr24 > 12 -> eHr24 - 12
-                else -> eHr24
-            }
-            
-            // Map to indices
-            val hIndex = hours.indexOf(eHr12.toString())
-            // Find closest 5-step minute
-            val mStr = (eMin / 5 * 5).toString().padStart(2, '0') // round down to nearest 5
-            val mIndex = minutes.indexOf(mStr)
-            
-            if (hIndex != -1) endHourIndex = hIndex
-            if (mIndex != -1) endMinuteIndex = mIndex
-            endAmPmIndex = if (eIsPm) 1 else 0
+            endMinutes = (startMinutes + defaultDuration) % MINUTES_PER_DAY
         }
     }
 
     val mainScrollState = rememberScrollState()
+
+    pickingTime?.let { field ->
+        ClassTimePickerDialog(
+            initialMinutes = if (field == TimeField.START) startMinutes else endMinutes,
+            onPicked = { picked ->
+                if (field == TimeField.START) {
+                    startMinutes = picked
+                } else {
+                    endMinutes = picked
+                    isEndTimeManuallySet = true
+                }
+                pickingTime = null
+            },
+            onDismiss = { pickingTime = null }
+        )
+    }
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -273,169 +208,32 @@ fun TimetableInputBottomSheet(
                 }
             }
 
-            // Time Pickers Section
+            // Time fields: each opens the standard Material clock time picker.
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(16.dp)
             ) {
-                // FROM Time
-                Column(
-                    modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    Text(
-                        text = "FROM",
-                        style = MaterialTheme.typography.labelMedium,
-                        fontWeight = FontWeight.SemiBold,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        fontSize = 11.sp,
-                        letterSpacing = 0.5.sp
-                    )
-                    
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(16.dp))
-                            .background(MaterialTheme.colorScheme.surfaceContainerHighest)
-                            .padding(vertical = 8.dp)
-                    ) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(140.dp),
-                            horizontalArrangement = Arrangement.SpaceEvenly,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            WheelPicker(
-                                items = hours,
-                                initialIndex = startHourIndex,
-                                visibleItemsCount = 3,
-                                itemHeight = 46.dp,
-                                onSelectionChanged = { startHourIndex = it },
-                                modifier = Modifier.weight(1f)
-                            )
-                            Text(
-                                ":",
-                                style = MaterialTheme.typography.headlineMedium,
-                                fontWeight = FontWeight.Bold
-                            )
-                            WheelPicker(
-                                items = minutes,
-                                initialIndex = startMinuteIndex,
-                                visibleItemsCount = 3,
-                                itemHeight = 46.dp,
-                                onSelectionChanged = { startMinuteIndex = it },
-                                modifier = Modifier.weight(1f)
-                            )
-                            WheelPicker(
-                                items = amPm,
-                                initialIndex = startAmPmIndex,
-                                visibleItemsCount = 3,
-                                itemHeight = 46.dp,
-                                onSelectionChanged = { startAmPmIndex = it },
-                                modifier = Modifier.weight(0.9f)
-                            )
-                        }
-                    }
-                }
-                
-                // TO Time
-                Column(
-                    modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    Text(
-                        text = "TO",
-                        style = MaterialTheme.typography.labelMedium,
-                        fontWeight = FontWeight.SemiBold,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        fontSize = 11.sp,
-                        letterSpacing = 0.5.sp
-                    )
-                    
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(16.dp))
-                            .background(MaterialTheme.colorScheme.surfaceContainerHighest)
-                            .padding(vertical = 8.dp)
-                    ) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(140.dp),
-                            horizontalArrangement = Arrangement.SpaceEvenly,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            WheelPicker(
-                                items = hours,
-                                initialIndex = endHourIndex,
-                                visibleItemsCount = 3,
-                                itemHeight = 46.dp,
-                                onSelectionChanged = { 
-                                    endHourIndex = it 
-                                    isEndTimeManuallySet = true
-                                },
-                                modifier = Modifier.weight(1f)
-                            )
-                            Text(
-                                ":",
-                                style = MaterialTheme.typography.headlineMedium,
-                                fontWeight = FontWeight.Bold
-                            )
-                            WheelPicker(
-                                items = minutes,
-                                initialIndex = endMinuteIndex,
-                                visibleItemsCount = 3,
-                                itemHeight = 46.dp,
-                                onSelectionChanged = { 
-                                    endMinuteIndex = it 
-                                    isEndTimeManuallySet = true
-                                },
-                                modifier = Modifier.weight(1f)
-                            )
-                            WheelPicker(
-                                items = amPm,
-                                initialIndex = endAmPmIndex,
-                                visibleItemsCount = 3,
-                                itemHeight = 46.dp,
-                                onSelectionChanged = { 
-                                    endAmPmIndex = it 
-                                    isEndTimeManuallySet = true
-                                },
-                                modifier = Modifier.weight(0.9f)
-                            )
-                        }
-                    }
-                }
+                TimeFieldCard(
+                    label = "FROM",
+                    minutes = startMinutes,
+                    onClick = { pickingTime = TimeField.START },
+                    modifier = Modifier.weight(1f)
+                )
+                TimeFieldCard(
+                    label = "TO",
+                    minutes = endMinutes,
+                    onClick = { pickingTime = TimeField.END },
+                    modifier = Modifier.weight(1f)
+                )
             }
-            
-            // ========== TIME CONVERSION: 12-hour to 24-hour ==========
-            // This conversion is TIMEZONE-AGNOSTIC - it only deals with integers
-            // No Date/Calendar objects are used to prevent timezone issues
-            
-            // START TIME CONVERSION
-            val startHr = hours[startHourIndex].toInt()  // 1-12
-            val startMin = minutes[startMinuteIndex].toInt()  // 0-59
-            val startIsPm = startAmPmIndex == 1
-            val startHour24 = when {
-                startIsPm && startHr != 12 -> startHr + 12  // 1 PM = 13, 11 PM = 23
-                !startIsPm && startHr == 12 -> 0            // 12 AM = 00
-                else -> startHr                              // 1-11 AM = 1-11, 12 PM = 12
-            }
-            val startTotalMinutes = startHour24 * 60 + startMin
 
-            // END TIME CONVERSION
-            val endHr = hours[endHourIndex].toInt()  // 1-12
-            val endMin = minutes[endMinuteIndex].toInt()  // 0-59
-            val endIsPm = endAmPmIndex == 1
-            val endHour24 = when {
-                endIsPm && endHr != 12 -> endHr + 12  // 1 PM = 13, 11 PM = 23
-                !endIsPm && endHr == 12 -> 0          // 12 AM = 00
-                else -> endHr                          // 1-11 AM = 1-11, 12 PM = 12
-            }
-            val endTotalMinutes = endHour24 * 60 + endMin
-            
+            val startHour24 = startMinutes / 60
+            val startMin = startMinutes % 60
+            val endHour24 = endMinutes / 60
+            val endMin = endMinutes % 60
+            val startTotalMinutes = startMinutes
+            val endTotalMinutes = endMinutes
+
             // VALIDATION: End time must be different from start time
             val isValid = endTotalMinutes != startTotalMinutes
 
@@ -453,7 +251,7 @@ fun TimetableInputBottomSheet(
                             sheetState.hide()
                             onDismiss()
                         }
-                        onSave(dayOfWeek, startTime, endTime, null)
+                        onSave(dayOfWeek, startTime, endTime, location)
                     },
                     enabled = isValid,
                     modifier = Modifier
@@ -490,6 +288,109 @@ fun TimetableInputBottomSheet(
                 }
             }
         }
+    }
+}
+
+private const val MINUTES_PER_DAY = 24 * 60
+
+private enum class TimeField { START, END }
+
+/** "HH:mm" to minutes since midnight; 9:00 if unreadable. */
+private fun minutesOf(time: String): Int = runCatching {
+    val (h, m) = time.split(":").map { it.trim().toInt() }
+    (h * 60 + m).takeIf { h in 0..23 && m in 0..59 }
+}.getOrNull() ?: (9 * 60)
+
+private fun timeString(minutes: Int) = String.format(Locale.US, "%02d:%02d", minutes / 60, minutes % 60)
+
+@Composable
+private fun TimeFieldCard(
+    label: String,
+    minutes: Int,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Column(
+        modifier = modifier,
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelMedium,
+            fontWeight = FontWeight.SemiBold,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            fontSize = 11.sp,
+            letterSpacing = 0.5.sp
+        )
+        Surface(
+            onClick = onClick,
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(16.dp),
+            color = MaterialTheme.colorScheme.surfaceContainerHighest
+        ) {
+            Row(
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 20.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Text(
+                    text = TimeUtils.format24To12Hour(timeString(minutes)),
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.Bold
+                )
+                Icon(
+                    imageVector = Icons.Rounded.Schedule,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary
+                )
+            }
+        }
+    }
+}
+
+/** The standard Material time picker: a clock dial, or typed input via the keyboard toggle. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun ClassTimePickerDialog(
+    initialMinutes: Int,
+    onPicked: (Int) -> Unit,
+    onDismiss: () -> Unit
+) {
+    val context = LocalContext.current
+    val state = rememberTimePickerState(
+        initialHour = initialMinutes / 60,
+        initialMinute = initialMinutes % 60,
+        is24Hour = DateFormat.is24HourFormat(context)
+    )
+    var displayMode by remember { mutableStateOf(TimePickerDisplayMode.Picker) }
+
+    TimePickerDialog(
+        onDismissRequest = onDismiss,
+        title = { TimePickerDialogDefaults.Title(displayMode = displayMode) },
+        confirmButton = {
+            TextButton(onClick = { onPicked(state.hour * 60 + state.minute) }) {
+                Text(stringResource(R.string.ok))
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text(stringResource(R.string.cancel))
+            }
+        },
+        modeToggleButton = {
+            TimePickerDialogDefaults.DisplayModeToggle(
+                onDisplayModeChange = {
+                    displayMode = if (displayMode == TimePickerDisplayMode.Picker) {
+                        TimePickerDisplayMode.Input
+                    } else {
+                        TimePickerDisplayMode.Picker
+                    }
+                },
+                displayMode = displayMode
+            )
+        }
+    ) {
+        if (displayMode == TimePickerDisplayMode.Picker) TimePicker(state = state) else TimeInput(state = state)
     }
 }
 
