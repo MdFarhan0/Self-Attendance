@@ -18,6 +18,7 @@ import `in`.hridayan.driftly.core.domain.model.NotificationTags
 import `in`.hridayan.driftly.navigation.AboutScreen
 import `in`.hridayan.driftly.navigation.BackupAndRestoreScreen
 import `in`.hridayan.driftly.navigation.BehaviorScreen
+import `in`.hridayan.driftly.navigation.CalendarIntegrationScreen
 import `in`.hridayan.driftly.navigation.DarkThemeScreen
 import `in`.hridayan.driftly.navigation.LookAndFeelScreen
 import `in`.hridayan.driftly.navigation.NotificationScreen
@@ -202,6 +203,10 @@ class SettingsViewModel @Inject constructor(
 
                 SettingsKeys.BACKUP_AND_RESTORE -> _uiEvent.emit(
                     SettingsUiEvent.Navigate(BackupAndRestoreScreen)
+                )
+
+                SettingsKeys.CALENDAR_INTEGRATION -> _uiEvent.emit(
+                    SettingsUiEvent.Navigate(CalendarIntegrationScreen)
                 )
 
                 SettingsKeys.ABOUT -> _uiEvent.emit(

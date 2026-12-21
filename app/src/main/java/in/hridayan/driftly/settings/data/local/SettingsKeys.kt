@@ -56,5 +56,10 @@ enum class SettingsKeys(val default: Any?) {
     GRACE_PERIOD_MINUTES(60),  // Default: 1 hour
     DEFAULT_START_MINUTE(45), // Default start minute (e.g., 9:45)
     DEFAULT_CLASS_DURATION(60), // Default duration in minutes
-    FONT_FAMILY(null)
+    FONT_FAMILY(null),
+    CALENDAR_INTEGRATION(null),
+    CALENDAR_INTEGRATION_ENABLED(false),
+    // Stable keys of selected device calendars (JSON list). A String default keeps it out of
+    // settings backups, since calendar identities are specific to this device's accounts.
+    CALENDAR_SELECTED_CALENDARS("")
 }

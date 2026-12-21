@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="calendar_sync_title">Calendar integration</string>
+    <string name="des_calendar_sync">Read your class schedule from a device calendar</string>
+    <string name="calendar_sync_enable">Use calendar integration</string>
+    <string name="calendar_sync_intro">Self Attendance can read events from calendars already on this device, such as a Google Calendar synced to your account. Access is read-only: nothing is written to your calendars, and nothing is uploaded. Your manual timetable keeps working either way.</string>
+    <string name="calendar_sync_permission_needed_title">Calendar access needed</string>
+    <string name="calendar_sync_permission_needed">Allow read access to your calendars to choose which ones to use.</string>
+    <string name="calendar_sync_permission_denied">Calendar access was denied. You can allow it in the app\'s system settings.</string>
+    <string name="calendar_sync_grant">Allow access</string>
+    <string name="calendar_sync_open_app_settings">Open app settings</string>
+    <string name="calendar_sync_calendars">Calendars</string>
+    <string name="calendar_sync_calendars_hint">Choose only the calendars that contain your classes, for example a dedicated semester calendar.</string>
+    <string name="calendar_sync_no_calendars">No calendars found on this device.</string>
+    <string name="calendar_sync_not_synced">Not synced to this device</string>
+    <plurals name="calendar_sync_missing_selected">
+        <item quantity="one">%d selected calendar is no longer available on this device.</item>
+        <item quantity="other">%d selected calendars are no longer available on this device.</item>
+    </plurals>
+    <string name="calendar_sync_read_error">Couldn\'t read calendars on this device. Try again.</string>
+    <string name="calendar_sync_retry">Retry</string>
+    <plurals name="calendar_sync_upcoming">
+        <item quantity="one">Upcoming events (next %d day)</item>
+        <item quantity="other">Upcoming events (next %d days)</item>
+    </plurals>
+    <string name="calendar_sync_select_calendar_first">Select a calendar to preview its events.</string>
+    <string name="calendar_sync_no_events">No upcoming timed events in the selected calendars.</string>
+    <plurals name="calendar_sync_hidden_all_day">
+        <item quantity="one">%d all-day event hidden</item>
+        <item quantity="other">%d all-day events hidden</item>
+    </plurals>
+    <plurals name="calendar_sync_truncated">
+        <item quantity="one">Showing the first %d event</item>
+        <item quantity="other">Showing the first %d events</item>
+    </plurals>
+    <string name="calendar_sync_repeats">Repeats</string>
+    <string name="calendar_sync_untitled">(No title)</string>
+    <string name="calendar_sync_preview_only">Preview only. Nothing is imported into your timetable yet.</string>
+    <string name="calendar_sync_refresh">Refresh</string>
+</resources>
