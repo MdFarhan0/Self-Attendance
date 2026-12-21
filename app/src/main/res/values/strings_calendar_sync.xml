@@ -74,7 +74,7 @@
     <string name="calendar_sync_status_mapped">Linked to %s</string>
     <string name="calendar_sync_status_excluded">Excluded</string>
     <string name="calendar_sync_status_subject_deleted">Linked subject was deleted</string>
-    <string name="calendar_sync_not_used_yet">Imported classes get class reminders and sync automatically in the background. They aren\'t shown on the Home screen or used for attendance yet.</string>
+    <string name="calendar_sync_how_used">Imported classes show on the Home screen and in each subject\'s calendar and timetable, and get class reminders. They also count when unmarked days are handled automatically, but only for classes imported before they ended; a class cancelled in your calendar is then marked Cancelled. Your calendar is only read, never changed.</string>
 
     <!-- Imported classes (sync) -->
     <string name="calendar_sync_imported_header">Imported classes</string>

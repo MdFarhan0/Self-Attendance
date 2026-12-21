@@ -453,9 +453,9 @@ private fun LazyListScope.seriesSection(
         is LoadState.Loaded -> seriesItems(series.value, onOpen)
     }
 
-    item(key = "not_used_yet_note") {
+    item(key = "how_used_note") {
         HintText(
-            text = stringResource(R.string.calendar_sync_not_used_yet),
+            text = stringResource(R.string.calendar_sync_how_used),
             modifier = Modifier.padding(horizontal = 25.dp, vertical = 20.dp)
         )
     }
