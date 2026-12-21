@@ -86,9 +86,10 @@ class CalendarSyncEngine @Inject constructor(
             settingsRepository.getString(SettingsKeys.CALENDAR_SELECTED_CALENDARS).first()
         )
         val ids = CalendarSelection.resolveSyncableIds(calendars, selected)
-        val window = SemesterRanges.decode(
+        val semester = SemesterRanges.decode(
             settingsRepository.getString(SettingsKeys.CALENDAR_SEMESTER_RANGE).first()
-        )?.let { SemesterRanges.window(it, zone) }
+        )
+        val window = semester?.let { SemesterRanges.window(it, zone) }
             ?: CalendarPreviewBuilder.upcomingWindow(nowMillis, zone).let {
                 // Also re-read the settling period, so late cancellations are still seen.
                 it.copy(startMillis = it.startMillis - SessionReconciler.SETTLE_MILLIS)
@@ -107,7 +108,8 @@ class CalendarSyncEngine @Inject constructor(
             windowEndMillis = window.endMillis,
             selectedCalendarKeys = selected,
             readCalendarKeys = calendars.filter { it.id in ids }.map { it.stableKey }.toSet(),
-            activeSeriesKeys = SessionReconciler.activeSeriesKeys(mappings, subjectIds)
+            activeSeriesKeys = SessionReconciler.activeSeriesKeys(mappings, subjectIds),
+            windowIsSemester = semester != null
         )
 
         val changes = SessionReconciler.reconcile(

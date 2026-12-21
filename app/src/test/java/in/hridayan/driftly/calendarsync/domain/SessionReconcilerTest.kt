@@ -258,4 +258,37 @@ class SessionReconcilerTest {
 
         assertEquals(before, after)
     }
+
+    @Test
+    fun narrowingTheSemesterRemovesFutureClassesOutsideIt() {
+        val inside = source(at(2027, 1, 20, 9, 10))
+        val after = source(at(2027, 4, 26, 9, 10))
+        val existing = stored(inside, after)
+
+        // The semester now ends on 15 April; the 26 April class is no longer read.
+        val narrowed = scope.copy(windowEndMillis = at(2027, 4, 16, 0), windowIsSemester = true)
+        val changes = reconcile(existing, listOf(inside), narrowed)
+
+        assertEquals(listOf(existing[1].id), changes.deleteIds)
+        assertTrue(changes.updates.isEmpty())
+    }
+
+    @Test
+    fun classesOutsideTheDefaultWindowAreKept() {
+        val existing = stored(source(at(2027, 4, 26, 9, 10)))
+
+        // Without a semester the window is just how far ahead was read, not a choice.
+        val shortWindow = scope.copy(windowEndMillis = at(2027, 2, 17, 0), windowIsSemester = false)
+
+        assertTrue(reconcile(existing, emptyList(), shortWindow).isEmpty)
+    }
+
+    @Test
+    fun startedClassesBeforeALaterSemesterStartAreKept() {
+        val existing = stored(source(at(2027, 1, 13, 9, 10)))
+
+        val later = scope.copy(windowStartMillis = at(2027, 1, 15, 0), windowIsSemester = true)
+
+        assertTrue(reconcile(existing, emptyList(), later).isEmpty)
+    }
 }

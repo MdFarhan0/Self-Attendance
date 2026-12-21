@@ -28,7 +28,12 @@ data class SyncScope(
     /** Selected calendars that were present and completely read in this sync. */
     val readCalendarKeys: Set<String>,
     /** Series currently linked to a subject that exists. */
-    val activeSeriesKeys: Set<String>
+    val activeSeriesKeys: Set<String>,
+    /**
+     * The window is the user's semester, so classes outside it are no longer wanted (not merely
+     * unread): future ones are removed. False for the default upcoming window.
+     */
+    val windowIsSemester: Boolean = false
 )
 
 data class SessionChanges(
@@ -54,8 +59,9 @@ data class SessionChanges(
  *   unsettled so a late cancellation is still recorded.
  * - An unsettled session missing from the read is marked cancelled, but only if its calendar
  *   was read and it starts inside the read window.
- * - Future sessions (not yet started) of calendars the user deselected, or of series no longer
- *   linked to an existing subject, are removed. Started sessions are kept as history.
+ * - Future sessions (not yet started) of calendars the user deselected, of series no longer
+ *   linked to an existing subject, or outside the semester the user set, are removed. Started
+ *   sessions are kept as history.
  * Applying the result and reconciling again with the same read yields no changes.
  */
 object SessionReconciler {
@@ -141,6 +147,9 @@ object SessionReconciler {
             when {
                 calendarKey !in scope.selectedCalendarKeys -> if (!started) deleteIds += session.id
                 session.seriesKey !in scope.activeSeriesKeys -> if (!started) deleteIds += session.id
+                scope.windowIsSemester && !started &&
+                    (session.startMillis < scope.windowStartMillis || session.startMillis >= scope.windowEndMillis) ->
+                    deleteIds += session.id
                 source != null -> {
                     val merged = merge(session, source, zone)
                     if (merged != session) updates += merged
