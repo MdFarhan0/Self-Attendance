@@ -35,6 +35,10 @@
     </plurals>
     <string name="calendar_sync_semester_hint">Only events between these dates are used, so classes stop when the semester ends.</string>
     <string name="calendar_sync_pick_semester">Select semester dates</string>
+    <string name="calendar_sync_semester_start">Start date</string>
+    <string name="calendar_sync_semester_end">End date</string>
+    <string name="calendar_sync_semester_choose">Choose a date</string>
+    <string name="calendar_sync_semester_end_before_start">The end date can\'t be before the start date.</string>
     <plurals name="calendar_sync_semester_too_long">
         <item quantity="one">Choose a range of up to %d day.</item>
         <item quantity="other">Choose a range of up to %d days.</item>
