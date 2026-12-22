@@ -32,6 +32,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
@@ -194,7 +195,6 @@ private fun groupedShape(index: Int, total: Int) = when {
     else -> RoundedCornerShape(2.dp)
 }
 
-private val IMPORTED_DATE_FORMAT = DateTimeFormatter.ofPattern("EEE, d MMM yyyy", Locale.getDefault())
 
 /** One class imported from the device calendar; cancelled ones are dimmed and labelled. */
 @Composable
@@ -204,7 +204,10 @@ private fun ImportedClassRowCard(
 ) {
     val contentColor = MaterialTheme.colorScheme.onSecondaryContainer
         .copy(alpha = if (session.cancelled) 0.55f else 1f)
-    val date = runCatching { LocalDate.parse(session.date).format(IMPORTED_DATE_FORMAT) }
+    // The app's current language, which can change while the app is running.
+    val locale = LocalConfiguration.current.locales[0] ?: Locale.getDefault()
+    val dateFormat = remember(locale) { DateTimeFormatter.ofPattern("EEE, d MMM yyyy", locale) }
+    val date = runCatching { LocalDate.parse(session.date).format(dateFormat) }
         .getOrDefault(session.date)
 
     Surface(
