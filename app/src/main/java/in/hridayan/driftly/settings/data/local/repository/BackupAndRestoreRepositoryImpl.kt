@@ -10,6 +10,7 @@ import `in`.hridayan.driftly.core.domain.repository.SubjectRepository
 import `in`.hridayan.driftly.core.domain.repository.ClassScheduleRepository
 import `in`.hridayan.driftly.core.utils.EncryptionHelper
 import `in`.hridayan.driftly.settings.data.local.SettingsKeys
+import kotlinx.coroutines.flow.first
 import `in`.hridayan.driftly.settings.domain.model.BackupData
 import `in`.hridayan.driftly.settings.domain.model.BackupOption
 import `in`.hridayan.driftly.settings.domain.repository.BackupAndRestoreRepository
@@ -19,6 +20,11 @@ import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import java.time.format.DateTimeFormatter
 import javax.inject.Inject
+
+private val CALENDAR_SETUP_STRINGS = listOf(
+    SettingsKeys.CALENDAR_SELECTED_CALENDARS,
+    SettingsKeys.CALENDAR_SEMESTER_RANGE
+)
 
 class BackupAndRestoreRepositoryImpl @Inject constructor(
     private val json: Json,
@@ -149,10 +155,19 @@ class BackupAndRestoreRepositoryImpl @Inject constructor(
     }
 
     private suspend fun restoreSettings(settings: Map<String, String?>) {
+        // This phone's calendar setup stays as it is: calendars depend on the accounts on the
+        // phone, and turning the integration on needs the phone's permission.
+        val calendarEnabled = settingsRepository.getBoolean(SettingsKeys.CALENDAR_INTEGRATION_ENABLED).first()
+        val calendarSetup = CALENDAR_SETUP_STRINGS.associateWith { settingsRepository.getString(it).first() }
+
         settingsRepository.resetAndRestoreDefaults()
+
+        settingsRepository.setBoolean(SettingsKeys.CALENDAR_INTEGRATION_ENABLED, calendarEnabled)
+        calendarSetup.forEach { (key, value) -> settingsRepository.setString(key, value) }
 
         settings.forEach { (key, value) ->
             if (key == SettingsKeys.SAVED_VERSION_CODE.name) return@forEach
+            if (key == SettingsKeys.CALENDAR_INTEGRATION_ENABLED.name) return@forEach
 
             val settingKey = SettingsKeys.entries.find { it.name == key } ?: return@forEach
 

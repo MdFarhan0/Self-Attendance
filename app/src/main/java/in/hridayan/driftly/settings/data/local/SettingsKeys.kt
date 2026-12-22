@@ -60,8 +60,9 @@ enum class SettingsKeys(val default: Any?) {
     FONT_FAMILY(null),
     CALENDAR_INTEGRATION(null),
     CALENDAR_INTEGRATION_ENABLED(false),
-    // Stable keys of selected device calendars (JSON list). A String default keeps it out of
-    // settings backups, since calendar identities are specific to this device's accounts.
+    // Stable keys of selected device calendars (JSON list). Like the other calendar setup
+    // settings, a settings restore keeps this phone's value, since calendars depend on the
+    // accounts on the phone.
     CALENDAR_SELECTED_CALENDARS(""),
     // "yyyy-mm-dd/yyyy-mm-dd", or empty for the default upcoming window.
     CALENDAR_SEMESTER_RANGE(""),
