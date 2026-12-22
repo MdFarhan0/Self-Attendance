@@ -80,6 +80,13 @@ class CalendarSelectionTest {
     }
 
     @Test
+    fun resolveSyncableIds_withNothingSelectedReadsNoCalendars() {
+        val calendars = listOf(calendar(10, "k1"), calendar(11, "k2"))
+        assertTrue(CalendarSelection.resolveSyncableIds(calendars, emptySet()).isEmpty())
+        assertTrue(CalendarSelection.decode("").isEmpty())
+    }
+
+    @Test
     fun missingKeys_reportsRemovedCalendarsWithoutDroppingThem() {
         val calendars = listOf(calendar(10, "k1"))
         assertEquals(setOf("gone"), CalendarSelection.missingKeys(calendars, setOf("k1", "gone")))

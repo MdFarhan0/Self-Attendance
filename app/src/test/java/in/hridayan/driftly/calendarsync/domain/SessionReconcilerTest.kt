@@ -352,4 +352,50 @@ class SessionReconcilerTest {
         assertEquals(now - 60_000, changes.updates.single().confirmedAtMillis)
         assertEquals(1, changes.changedCount)
     }
+
+    @Test
+    fun withNoCalendarsSelectedFutureClassesGoAndPastOnesStayAsTheyWere() {
+        val existing = storedBeforeItEnded(source(at(2027, 1, 13, 9, 10)), source(at(2027, 1, 20, 9, 10)))
+
+        val changes = reconcile(existing, emptyList(), scope.copy(selectedCalendarKeys = emptySet(), readCalendarKeys = emptySet()))
+
+        assertEquals(listOf(existing[1].id), changes.deleteIds)
+        // The class that took place is neither cancelled nor confirmed.
+        assertTrue(changes.updates.isEmpty())
+        assertTrue(changes.inserts.isEmpty())
+    }
+
+    @Test
+    fun aTimeZoneChangeUpdatesLocalDatesAndTimesOnTheNextSync() {
+        // 21:30 in New York is 02:30 the next day in London.
+        val start = at(2027, 1, 20, 21, 30)
+        val existing = stored(source(start))
+        val london = java.time.ZoneId.of("Europe/London")
+
+        val changes = SessionReconciler.reconcile(existing, listOf(source(start)), scope, now, london)
+
+        val moved = changes.updates.single()
+        assertEquals("2027-01-21", moved.date)
+        assertEquals("02:30", moved.startTime)
+        assertEquals("03:25", moved.endTime)
+        // Same moment, same class: nothing cancelled, the alarm time is unchanged.
+        assertEquals(start, moved.startMillis)
+        assertFalse(moved.cancelled)
+        assertEquals(existing.single().importedAtMillis, moved.importedAtMillis)
+        assertEquals(0, changes.cancelledCount)
+        // Syncing again in the new zone changes nothing.
+        assertTrue(SessionReconciler.reconcile(apply(existing, changes), listOf(source(start)), scope, now, london).isEmpty)
+    }
+
+    @Test
+    fun aTimeZoneChangeKeepsAnEndedClassConfirmed() {
+        val start = at(2027, 1, 13, 9, 10)
+        val existing = stored(source(start))
+
+        val changes = SessionReconciler.reconcile(existing, listOf(source(start)), scope, now, java.time.ZoneId.of("Asia/Tokyo"))
+
+        val moved = changes.updates.single()
+        assertEquals("23:10", moved.startTime)
+        assertEquals(existing.single().confirmedAtMillis, moved.confirmedAtMillis)
+    }
 }
