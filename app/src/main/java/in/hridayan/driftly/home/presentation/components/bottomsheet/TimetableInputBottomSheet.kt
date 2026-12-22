@@ -227,15 +227,8 @@ fun TimetableInputBottomSheet(
                 )
             }
 
-            val startHour24 = startMinutes / 60
-            val startMin = startMinutes % 60
-            val endHour24 = endMinutes / 60
-            val endMin = endMinutes % 60
-            val startTotalMinutes = startMinutes
-            val endTotalMinutes = endMinutes
-
             // VALIDATION: End time must be different from start time
-            val isValid = endTotalMinutes != startTotalMinutes
+            val isValid = endMinutes != startMinutes
 
             // Add to Timetable Button (with animateWidth)
             val addBtnSource = remember { MutableInteractionSource() }
@@ -245,8 +238,9 @@ fun TimetableInputBottomSheet(
                     onClick = {
                         weakHaptic()
                         val dayOfWeek = selectedDayIndex + 1
-                        val startTime = String.format("%02d:%02d", startHour24, startMin)
-                        val endTime = String.format("%02d:%02d", endHour24, endMin)
+                        // Stored as "HH:mm" with Western digits whatever the phone's language.
+                        val startTime = timeString(startMinutes)
+                        val endTime = timeString(endMinutes)
                         scope.launch {
                             sheetState.hide()
                             onDismiss()
