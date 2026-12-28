@@ -43,7 +43,8 @@ class HomeViewModel @Inject constructor(
     private val subjectRepository: SubjectRepository,
     private val attendanceRepository: AttendanceRepository,
     private val classScheduleRepository: ClassScheduleRepository,
-    private val settingsRepository: SettingsRepository
+    private val settingsRepository: SettingsRepository,
+    private val calendarSyncRepository: `in`.hridayan.driftly.calendarsync.domain.repository.CalendarSyncRepository
 ) : ViewModel() {
 
     init {
@@ -56,7 +57,8 @@ class HomeViewModel @Inject constructor(
                 settingsRepository,
                 subjectRepository,
                 attendanceRepository,
-                classScheduleRepository
+                classScheduleRepository,
+                calendarSyncRepository
             )
         }
     }
@@ -196,6 +198,12 @@ class HomeViewModel @Inject constructor(
         viewModelScope.launch {
             // Cancel notifications first
             ClassNotificationScheduler.cancelNotifications(context, subjectId)
+            // Cancel the subject's class reminders in both alarm systems and remove its
+            // timetable entries; otherwise its reminders keep firing every week.
+            val scheduleIds = classScheduleRepository.getSchedulesForSubject(subjectId).first().map { it.id }
+            scheduleIds.forEach { ClassNotificationScheduler.cancelScheduleNotification(context, it) }
+            TimetableAlarmScheduler.cancelAllAlarmsForSubject(context, scheduleIds)
+            classScheduleRepository.deleteSchedulesForSubject(subjectId)
             subjectRepository.deleteSubject(subjectId)
             onSuccess()
         }
@@ -203,7 +211,7 @@ class HomeViewModel @Inject constructor(
 
     val subjectCount: Flow<Int> = subjectRepository.getSubjectCount()
 
-    fun getSubjectById(subjectId: Int): Flow<SubjectEntity> {
+    fun getSubjectById(subjectId: Int): Flow<SubjectEntity?> {
         return subjectRepository.getSubjectById(subjectId)
     }
 
@@ -275,6 +283,14 @@ class HomeViewModel @Inject constructor(
     }
 
     // Timetable Management
+    /** One subject's classes imported from the device calendar; none while integration is off. */
+    fun observeImportedClassesForSubject(subjectId: Int) =
+        calendarSyncRepository.observeActiveSessionsForSubject(subjectId)
+
+    /** Classes imported from the device calendar on [dates]; none while integration is off. */
+    fun observeImportedClasses(dates: List<String>) =
+        calendarSyncRepository.observeActiveSessionsOnDates(dates)
+
     fun getSchedulesForSubject(subjectId: Int): Flow<List<ClassSchedule>> {
         return classScheduleRepository.getSchedulesForSubject(subjectId)
             .map { schedules -> schedules.map { it.toDomain() } }
@@ -324,12 +340,13 @@ class HomeViewModel @Inject constructor(
                 val updatedSchedules = classScheduleRepository.getSchedulesForSubject(subjectId).first().map { it.toDomain() }
                 
                 // Schedule exact alarms using AlarmManager for precise timing
+                val subjectName = getSubjectById(subjectId).first()?.subject ?: return@launch
                 updatedSchedules.forEach { schedule ->
                     TimetableAlarmScheduler.scheduleClassAlarms(
                         context = context,
                         scheduleId = schedule.id,
                         subjectId = subjectId,
-                        subjectName = getSubjectById(subjectId).first().subject,
+                        subjectName = subjectName,
                         dayOfWeek = schedule.dayOfWeek,
                         startTime = schedule.startTime,
                         endTime = schedule.endTime,

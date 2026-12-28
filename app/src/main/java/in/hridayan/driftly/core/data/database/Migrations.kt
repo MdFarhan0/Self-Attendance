@@ -68,3 +68,33 @@ val MIGRATION_10_11 = object : Migration(10, 11) {
     }
 }
 
+/** Adds calendar sync tables. Existing tables are not modified. */
+val MIGRATION_11_12 = object : Migration(11, 12) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("CREATE TABLE IF NOT EXISTS `calendar_series_links` (`seriesKey` TEXT NOT NULL, `title` TEXT NOT NULL, `subjectId` INTEGER, `excluded` INTEGER NOT NULL, PRIMARY KEY(`seriesKey`))")
+        db.execSQL("CREATE TABLE IF NOT EXISTS `calendar_sessions` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `seriesKey` TEXT NOT NULL, `occurrenceKey` TEXT NOT NULL, `subjectId` INTEGER NOT NULL, `title` TEXT NOT NULL, `location` TEXT, `startMillis` INTEGER NOT NULL, `endMillis` INTEGER NOT NULL, `date` TEXT NOT NULL, `startTime` TEXT NOT NULL, `endTime` TEXT NOT NULL, `cancelled` INTEGER NOT NULL)")
+        db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS `index_calendar_sessions_seriesKey_occurrenceKey` ON `calendar_sessions` (`seriesKey`, `occurrenceKey`)")
+        db.execSQL("CREATE INDEX IF NOT EXISTS `index_calendar_sessions_date` ON `calendar_sessions` (`date`)")
+    }
+}
+
+/**
+ * Records when each imported calendar class was stored. Classes imported before this version
+ * count as imported now, so automatic marking never backfills them.
+ */
+val MIGRATION_12_13 = object : Migration(12, 13) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE `calendar_sessions` ADD COLUMN `importedAtMillis` INTEGER NOT NULL DEFAULT 0")
+        db.execSQL("UPDATE `calendar_sessions` SET `importedAtMillis` = CAST(strftime('%s', 'now') AS INTEGER) * 1000")
+    }
+}
+
+/**
+ * Records when a calendar read confirmed each imported class after it ended. Existing classes
+ * start unconfirmed; recent ones are confirmed by the next sync, older ones are never auto-marked.
+ */
+val MIGRATION_13_14 = object : Migration(13, 14) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE `calendar_sessions` ADD COLUMN `confirmedAtMillis` INTEGER NOT NULL DEFAULT 0")
+    }
+}

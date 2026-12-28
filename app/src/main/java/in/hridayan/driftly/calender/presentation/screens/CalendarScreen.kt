@@ -75,6 +75,12 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.navigation.toRoute
+import `in`.hridayan.driftly.home.presentation.components.dialog.TimetableEntryDialog
+import `in`.hridayan.driftly.calendarsync.data.local.CalendarSessionEntity
+import `in`.hridayan.driftly.calendarsync.domain.ClassDay
+import `in`.hridayan.driftly.calendarsync.domain.ManualClass
+import `in`.hridayan.driftly.calendarsync.domain.ScheduleResolver
+import `in`.hridayan.driftly.core.domain.model.ClassSchedule
 import `in`.hridayan.driftly.R
 import `in`.hridayan.driftly.calender.presentation.components.bottomsheet.AttendanceTargetBottomSheet
 import `in`.hridayan.driftly.calender.presentation.components.bottomsheet.DailyAttendanceBottomSheet
@@ -94,6 +100,9 @@ import `in`.hridayan.driftly.navigation.CalendarScreen
 import `in`.hridayan.driftly.navigation.LocalNavController
 import androidx.compose.ui.layout.layout
 import kotlin.math.ceil
+import java.time.YearMonth
+import java.time.LocalDate
+
 
 data class AttendanceInsight(
     val message: String,
@@ -127,6 +136,7 @@ fun CalendarScreen(
     var showSubjectAttendanceDataBottomSheet by rememberSaveable { mutableStateOf(false) }
     var showTargetBottomSheet by rememberSaveable { mutableStateOf(false) }
     var showTimetableBottomSheet by rememberSaveable { mutableStateOf(false) }
+    var showTimetableEditor by rememberSaveable { mutableStateOf(false) }
     var showExportBottomSheet by rememberSaveable { mutableStateOf(false) }
     var selectedDateForBottomSheet by rememberSaveable { mutableStateOf<String?>(null) }
 
@@ -209,6 +219,12 @@ fun CalendarScreen(
         }) { paddingValue ->
         val schedules by homeViewModel.getSchedulesForSubject(subjectId)
             .collectAsState(initial = emptyList())
+        val importedClasses by remember(subjectId) {
+            homeViewModel.observeImportedClassesForSubject(subjectId)
+        }.collectAsState(initial = emptyList())
+        val classDays = remember(year, month, schedules, importedClasses) {
+            classDaysInMonth(YearMonth.of(year, month), subjectId, schedules, importedClasses)
+        }
 
         Column(
             modifier = Modifier
@@ -246,6 +262,7 @@ fun CalendarScreen(
                 markedDates = markedDates,
                 dayStatusMap = dayStatusMap,
                 streakMap = streakMap,
+                classDays = classDays,
                 onStatusChange = onStatusChange,
                 onDateClick = { dateString ->
                     selectedDateForBottomSheet = dateString
@@ -508,8 +525,25 @@ fun CalendarScreen(
             TimetableBottomSheet(
                 subjectName = subject,
                 schedules = schedules,
+                importedClasses = importedClasses,
+                onEdit = {
+                    showTimetableBottomSheet = false
+                    showTimetableEditor = true
+                },
                 onDismiss = {
                     showTimetableBottomSheet = false
+                }
+            )
+        }
+
+        if (showTimetableEditor) {
+            TimetableEntryDialog(
+                subjectId = subjectId,
+                initialSchedules = schedules,
+                onDismiss = { showTimetableEditor = false },
+                onSave = { updated ->
+                    homeViewModel.saveSchedulesForSubject(subjectId, updated)
+                    showTimetableEditor = false
                 }
             )
         }
@@ -575,4 +609,25 @@ fun calculateAttendanceInsight(
             )
         }
     }
+}
+
+/** Days of [month] with a class: the subject's weekly timetable combined with imported classes. */
+private fun classDaysInMonth(
+    month: YearMonth,
+    subjectId: Int,
+    schedules: List<ClassSchedule>,
+    importedClasses: List<CalendarSessionEntity>
+): Map<LocalDate, ClassDay> {
+    val importedByDate = importedClasses.groupBy { it.date }
+    return (1..month.lengthOfMonth()).mapNotNull { day ->
+        val date = month.atDay(day)
+        val manual = schedules
+            .filter { it.isEnabled && it.dayOfWeek == date.dayOfWeek.value }
+            .mapNotNull { schedule ->
+                val start = ScheduleResolver.parseTime(schedule.startTime) ?: return@mapNotNull null
+                val end = ScheduleResolver.parseTime(schedule.endTime) ?: return@mapNotNull null
+                ManualClass(subjectId, start, end, schedule.location, schedule.id)
+            }
+        ScheduleResolver.classDay(manual, importedByDate[date.toString()].orEmpty())?.let { date to it }
+    }.toMap()
 }

@@ -10,6 +10,7 @@ import `in`.hridayan.driftly.core.domain.repository.SubjectRepository
 import `in`.hridayan.driftly.core.domain.repository.ClassScheduleRepository
 import `in`.hridayan.driftly.core.utils.EncryptionHelper
 import `in`.hridayan.driftly.settings.data.local.SettingsKeys
+import kotlinx.coroutines.flow.first
 import `in`.hridayan.driftly.settings.domain.model.BackupData
 import `in`.hridayan.driftly.settings.domain.model.BackupOption
 import `in`.hridayan.driftly.settings.domain.repository.BackupAndRestoreRepository
@@ -19,6 +20,11 @@ import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import java.time.format.DateTimeFormatter
 import javax.inject.Inject
+
+private val CALENDAR_SETUP_STRINGS = listOf(
+    SettingsKeys.CALENDAR_SELECTED_CALENDARS,
+    SettingsKeys.CALENDAR_SEMESTER_RANGE
+)
 
 class BackupAndRestoreRepositoryImpl @Inject constructor(
     private val json: Json,
@@ -84,11 +90,18 @@ class BackupAndRestoreRepositoryImpl @Inject constructor(
             if (option == BackupOption.DATABASE_ONLY || option == BackupOption.SETTINGS_AND_DATABASE)
                 classScheduleRepository.getAllSchedulesOnce() else null
 
+        val calendarLinks =
+            if (option == BackupOption.DATABASE_ONLY || option == BackupOption.SETTINGS_AND_DATABASE)
+                database.calendarSyncDao().getLinksOnce() else null
+
         val formatter = DateTimeFormatter.ofPattern("dd-MM-yyyy HH:mm")
 
         val backupTime = java.time.LocalDateTime.now().format(formatter)
 
-        return BackupData(settings, attendance, subjects, classSchedules, backupTime)
+        return BackupData(
+            settings, attendance, subjects, classSchedules, backupTime,
+            calendarLinks = calendarLinks
+        )
     }
 
     override suspend fun getBackupTimeFromFile(uri: Uri): String? = withContext(Dispatchers.IO) {
@@ -125,15 +138,36 @@ class BackupAndRestoreRepositoryImpl @Inject constructor(
                 classScheduleRepository.deleteAllSchedules()
                 classScheduleRepository.insertAllSchedules(it)
             }
+            data.calendarLinks?.let {
+                database.calendarSyncDao().deleteAllLinks()
+                database.calendarSyncDao().insertAllLinks(it)
+            }
+            // A backup from before calendar links were backed up: the current links point at
+            // subject ids that the restored subjects may reuse for other subjects, so drop them.
+            if (data.subjects != null && data.calendarLinks == null) {
+                database.calendarSyncDao().deleteAllLinks()
+            }
+            // Imported calendar classes aren't backed up; they may point at replaced subjects,
+            // so clear them and let the next sync rebuild them from the restored links.
+            if (data.subjects != null) database.calendarSyncDao().deleteAllSessions()
         }
         data.settings?.let { restoreSettings(it) }
     }
 
     private suspend fun restoreSettings(settings: Map<String, String?>) {
+        // This phone's calendar setup stays as it is: calendars depend on the accounts on the
+        // phone, and turning the integration on needs the phone's permission.
+        val calendarEnabled = settingsRepository.getBoolean(SettingsKeys.CALENDAR_INTEGRATION_ENABLED).first()
+        val calendarSetup = CALENDAR_SETUP_STRINGS.associateWith { settingsRepository.getString(it).first() }
+
         settingsRepository.resetAndRestoreDefaults()
+
+        settingsRepository.setBoolean(SettingsKeys.CALENDAR_INTEGRATION_ENABLED, calendarEnabled)
+        calendarSetup.forEach { (key, value) -> settingsRepository.setString(key, value) }
 
         settings.forEach { (key, value) ->
             if (key == SettingsKeys.SAVED_VERSION_CODE.name) return@forEach
+            if (key == SettingsKeys.CALENDAR_INTEGRATION_ENABLED.name) return@forEach
 
             val settingKey = SettingsKeys.entries.find { it.name == key } ?: return@forEach
 

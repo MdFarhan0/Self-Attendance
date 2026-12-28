@@ -51,10 +51,26 @@ enum class SettingsKeys(val default: Any?) {
     ENABLE_NOTIFICATIONS(true),
     NOTIFICATION_PERMISSION_DIALOG_SHOWN(false),
     SHOW_GITHUB_WARNING_DIALOG(true),
-    ENABLE_TIMETABLE_NOTIFICATIONS(false),
+    // Defaults to on: class reminders have always been sent unless the user switched this off.
+    ENABLE_TIMETABLE_NOTIFICATIONS(true),
     PERSISTENT_NOTIFICATIONS(false),  // Keep notifications until user acts
     GRACE_PERIOD_MINUTES(60),  // Default: 1 hour
     DEFAULT_START_MINUTE(45), // Default start minute (e.g., 9:45)
     DEFAULT_CLASS_DURATION(60), // Default duration in minutes
-    FONT_FAMILY(null)
+    FONT_FAMILY(null),
+    CALENDAR_INTEGRATION(null),
+    CALENDAR_INTEGRATION_ENABLED(false),
+    // Stable keys of selected device calendars (JSON list). Like the other calendar setup
+    // settings, a settings restore keeps this phone's value, since calendars depend on the
+    // accounts on the phone.
+    CALENDAR_SELECTED_CALENDARS(""),
+    // "yyyy-mm-dd/yyyy-mm-dd", or empty for the default upcoming window.
+    CALENDAR_SEMESTER_RANGE(""),
+    // Legacy: series links from an earlier development build. Copied into the
+    // calendar_series_links table on first use, then cleared.
+    CALENDAR_SERIES_MAPPINGS(""),
+    // Last calendar sync time and outcome (JSON CalendarSyncStatus). App state, not a preference.
+    CALENDAR_SYNC_STATUS(""),
+    // Ids of imported classes with a reminder alarm set (JSON list), so stale ones can be cancelled.
+    CALENDAR_SESSION_ALARM_IDS("")
 }

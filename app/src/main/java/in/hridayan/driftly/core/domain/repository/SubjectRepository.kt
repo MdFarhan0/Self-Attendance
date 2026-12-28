@@ -6,7 +6,7 @@ import kotlinx.coroutines.flow.Flow
 interface SubjectRepository {
     fun getAllSubjects(): Flow<List<SubjectEntity>>
     suspend fun getAllSubjectsOnce(): List<SubjectEntity>
-    fun getSubjectById(id: Int): Flow<SubjectEntity>
+    fun getSubjectById(id: Int): Flow<SubjectEntity?>
     suspend fun insertSubject(subject: SubjectEntity)
     suspend fun insertAllSubjects(subjects: List<SubjectEntity>)
     suspend fun updateSubject(subjectId: Int, newName: String, newCode: String? = null, histogramLabel: String? = null, attendedCount: Int, missedCount: Int)

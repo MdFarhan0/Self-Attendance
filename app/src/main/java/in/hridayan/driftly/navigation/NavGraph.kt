@@ -6,6 +6,7 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.NavDestination.Companion.hasRoute
+import `in`.hridayan.driftly.calendarsync.presentation.screens.CalendarIntegrationScreen
 import `in`.hridayan.driftly.calender.presentation.screens.CalendarScreen
 import `in`.hridayan.driftly.home.presentation.screens.HomeScreen
 import `in`.hridayan.driftly.settings.presentation.page.about.screens.AboutScreen
@@ -143,6 +144,13 @@ fun Navigation() {
             ) {
                 NotificationScreen()
             }
+
+            composable<CalendarIntegrationScreen>(
+                enterTransition = { tomatoForwardEnter() },
+                popExitTransition = { tomatoPopExit() }
+            ) {
+                CalendarIntegrationScreen()
+            }
         }
     }
 }
@@ -189,3 +197,6 @@ object BackupAndRestoreScreen
 
 @Serializable
 object NotificationScreen
+
+@Serializable
+object CalendarIntegrationScreen

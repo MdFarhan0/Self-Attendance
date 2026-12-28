@@ -1,5 +1,6 @@
 package `in`.hridayan.driftly.settings.presentation.page.backup.viewmodel
 
+import `in`.hridayan.driftly.calendarsync.work.CalendarSyncCoordinator
 import android.content.Context
 import android.net.Uri
 import androidx.lifecycle.ViewModel
@@ -22,6 +23,7 @@ import javax.inject.Inject
 class BackupAndRestoreViewModel @Inject constructor(
     private val backupAndRestoreRepository: BackupAndRestoreRepository,
     private val settingsRepository: SettingsRepository,
+    private val calendarSyncCoordinator: CalendarSyncCoordinator,
     @param:ApplicationContext private val context: Context
 ) : ViewModel() {
     private val _uiEvent = MutableSharedFlow<SettingsUiEvent>()
@@ -49,6 +51,8 @@ class BackupAndRestoreViewModel @Inject constructor(
     fun performRestore(uri: Uri) {
         viewModelScope.launch {
             val success = backupAndRestoreRepository.restoreDataFromFile(uri)
+            // A restore clears imported classes; bring them back from the restored links now.
+            if (success) calendarSyncCoordinator.requestSync()
 
             val message =
                 if (success) context.getString(R.string.restore_successful) else context.getString(R.string.restore_failed)

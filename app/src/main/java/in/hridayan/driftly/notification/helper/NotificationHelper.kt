@@ -67,7 +67,9 @@ object NotificationHelper {
         @DrawableRes smallIconResId: Int,
         subjectId: Int,
         scheduleId: Int,
-        priority: Int = NotificationCompat.PRIORITY_HIGH
+        priority: Int = NotificationCompat.PRIORITY_HIGH,
+        /** Date of the class ("yyyy-MM-dd"), so a late tap still marks the right day. */
+        classDate: String? = null
     ) {
         createNotificationChannel(context, channelId, channelName, channelDescription)
 
@@ -90,6 +92,7 @@ object NotificationHelper {
             putExtra("subjectId", subjectId)
             putExtra("notificationId", scheduleId)
             putExtra("action", "ATTENDED")
+            putExtra("date", classDate)
         }
         val attendedPendingIntent = PendingIntent.getBroadcast(
             context,
@@ -102,11 +105,25 @@ object NotificationHelper {
             putExtra("subjectId", subjectId)
             putExtra("notificationId", scheduleId)
             putExtra("action", "MISSED")
+            putExtra("date", classDate)
         }
         val missedPendingIntent = PendingIntent.getBroadcast(
             context,
             scheduleId * 10 + 2,
             missedIntent,
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+        )
+
+        val cancelledIntent = Intent(context, `in`.hridayan.driftly.notification.AttendanceActionReceiver::class.java).apply {
+            putExtra("subjectId", subjectId)
+            putExtra("notificationId", scheduleId)
+            putExtra("action", "CANCELLED")
+            putExtra("date", classDate)
+        }
+        val cancelledPendingIntent = PendingIntent.getBroadcast(
+            context,
+            scheduleId * 10 + 3,
+            cancelledIntent,
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
         )
 
@@ -121,6 +138,7 @@ object NotificationHelper {
             .setContentIntent(pendingIntent)
             .addAction(android.R.drawable.ic_input_add, context.getString(R.string.present), attendedPendingIntent)
             .addAction(android.R.drawable.ic_delete, context.getString(R.string.absent), missedPendingIntent)
+            .addAction(android.R.drawable.ic_menu_close_clear_cancel, context.getString(R.string.cancelled), cancelledPendingIntent)
             .build()
 
         NotificationManagerCompat.from(context).notify(notificationId, notification)

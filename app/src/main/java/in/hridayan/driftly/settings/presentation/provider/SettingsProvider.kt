@@ -4,6 +4,7 @@ import android.os.Build
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.DarkMode
 import androidx.compose.material.icons.outlined.Palette
+import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.CalendarViewWeek
 import androidx.compose.material.icons.rounded.ChangeHistory
 import androidx.compose.material.icons.rounded.Colorize
@@ -64,6 +65,12 @@ object SettingsProvider {
                 titleResId = R.string.notifications,
                 descriptionResId = R.string.des_notifications,
                 iconResId = R.drawable.ic_notifications
+            ),
+            nullPreferenceItem(
+                key = SettingsKeys.CALENDAR_INTEGRATION,
+                titleResId = R.string.calendar_sync_title,
+                descriptionResId = R.string.des_calendar_sync,
+                iconVector = Icons.Rounded.CalendarMonth
             ),
             nullPreferenceItem(
                 key = SettingsKeys.BACKUP_AND_RESTORE,

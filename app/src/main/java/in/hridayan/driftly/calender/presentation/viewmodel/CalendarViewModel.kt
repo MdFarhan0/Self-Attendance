@@ -25,7 +25,7 @@ import java.time.YearMonth
 import javax.inject.Inject
 
 // Represents the aggregate status of all attendance entries for a single calendar day
-enum class DayAttendanceStatus { ALL_PRESENT, ALL_ABSENT, MIXED, UNMARKED }
+enum class DayAttendanceStatus { ALL_PRESENT, ALL_ABSENT, MIXED, UNMARKED, ALL_CANCELLED }
 
 @HiltViewModel
 class CalendarViewModel @Inject constructor(
@@ -82,7 +82,7 @@ class CalendarViewModel @Inject constructor(
         }
     }
 
-    fun getSubjectEntityById(subjectId: Int): Flow<SubjectEntity> {
+    fun getSubjectEntityById(subjectId: Int): Flow<SubjectEntity?> {
         return subjectRepository.getSubjectById(subjectId)
     }
 
@@ -110,10 +110,14 @@ class CalendarViewModel @Inject constructor(
                     // Build legacy single-status map (for streak calculation)
                     // Priority: if any PRESENT exists, mark PRESENT; if only ABSENT, ABSENT
                     val newMap = grouped.mapNotNull { (dateStr, entries) ->
-                        val nonUnmarked = entries.filter { it.status != AttendanceStatus.UNMARKED }
+                        val marked = entries.filter { it.status != AttendanceStatus.UNMARKED }
+                        // Cancelled classes don't affect a day that also has classes that took place.
+                        val held = marked.filter { it.status != AttendanceStatus.CANCELLED }
+                        val nonUnmarked = held.ifEmpty { marked }
                         if (nonUnmarked.isEmpty()) null
                         else {
                             val representativeStatus = when {
+                                held.isEmpty() -> AttendanceStatus.CANCELLED
                                 nonUnmarked.all { it.status == AttendanceStatus.PRESENT } -> AttendanceStatus.PRESENT
                                 nonUnmarked.all { it.status == AttendanceStatus.ABSENT } -> AttendanceStatus.ABSENT
                                 else -> AttendanceStatus.PRESENT // mixed -> show as present for streak
@@ -125,10 +129,13 @@ class CalendarViewModel @Inject constructor(
 
                     // Build aggregate day-status map
                     val dayStatus = grouped.mapNotNull { (dateStr, entries) ->
-                        val nonUnmarked = entries.filter { it.status != AttendanceStatus.UNMARKED }
+                        val marked = entries.filter { it.status != AttendanceStatus.UNMARKED }
+                        val held = marked.filter { it.status != AttendanceStatus.CANCELLED }
+                        val nonUnmarked = held.ifEmpty { marked }
                         if (nonUnmarked.isEmpty()) null
                         else {
                             val aggStatus = when {
+                                held.isEmpty() -> DayAttendanceStatus.ALL_CANCELLED
                                 nonUnmarked.all { it.status == AttendanceStatus.PRESENT } -> DayAttendanceStatus.ALL_PRESENT
                                 nonUnmarked.all { it.status == AttendanceStatus.ABSENT } -> DayAttendanceStatus.ALL_ABSENT
                                 else -> DayAttendanceStatus.MIXED
@@ -176,7 +183,7 @@ class CalendarViewModel @Inject constructor(
 
     fun onStatusChange(subjectId: Int, date: String, newStatus: AttendanceStatus?) {
         when (newStatus) {
-            AttendanceStatus.PRESENT, AttendanceStatus.ABSENT -> {
+            AttendanceStatus.PRESENT, AttendanceStatus.ABSENT, AttendanceStatus.CANCELLED -> {
                 upsert(
                     AttendanceEntity(subjectId = subjectId, date = date),
                     newStatus
@@ -196,7 +203,8 @@ class CalendarViewModel @Inject constructor(
         val streaks = mutableMapOf<LocalDate, StreakType>()
 
         marked.entries.groupBy({ it.value }, { it.key }).forEach { (status, dates) ->
-            if (status == AttendanceStatus.UNMARKED) return@forEach
+            // Cancelled days get no streak highlight.
+            if (status == AttendanceStatus.UNMARKED || status == AttendanceStatus.CANCELLED) return@forEach
 
             val sorted = dates.sorted()
             var i = 0

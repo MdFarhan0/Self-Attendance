@@ -143,7 +143,11 @@ class SettingsDataStore @Inject constructor(
     suspend fun resetAndRestoreDefaults(): Boolean {
         val preserveKeys = setOf(
             SettingsKeys.LAST_BACKUP_TIME.name,
-            SettingsKeys.SAVED_VERSION_CODE.name
+            SettingsKeys.SAVED_VERSION_CODE.name,
+            // Calendar sync bookkeeping: app state, not preferences.
+            SettingsKeys.CALENDAR_SERIES_MAPPINGS.name,
+            SettingsKeys.CALENDAR_SYNC_STATUS.name,
+            SettingsKeys.CALENDAR_SESSION_ALARM_IDS.name
         )
 
         val currentPrefs = ds.data.first()

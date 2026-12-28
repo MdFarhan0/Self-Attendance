@@ -18,6 +18,7 @@ import `in`.hridayan.driftly.core.domain.model.NotificationTags
 import `in`.hridayan.driftly.navigation.AboutScreen
 import `in`.hridayan.driftly.navigation.BackupAndRestoreScreen
 import `in`.hridayan.driftly.navigation.BehaviorScreen
+import `in`.hridayan.driftly.navigation.CalendarIntegrationScreen
 import `in`.hridayan.driftly.navigation.DarkThemeScreen
 import `in`.hridayan.driftly.navigation.LookAndFeelScreen
 import `in`.hridayan.driftly.navigation.NotificationScreen
@@ -57,7 +58,8 @@ class SettingsViewModel @Inject constructor(
     private val toggleSettingUseCase: ToggleSettingUseCase,
     private val subjectRepository: SubjectRepository,
     private val attendanceRepository: AttendanceRepository,
-    private val classScheduleRepository: ClassScheduleRepository
+    private val classScheduleRepository: ClassScheduleRepository,
+    private val calendarSyncRepository: `in`.hridayan.driftly.calendarsync.domain.repository.CalendarSyncRepository
 ) : ViewModel() {
     var settingsPageList by mutableStateOf<List<PreferenceGroup>>(emptyList())
         private set
@@ -132,7 +134,8 @@ class SettingsViewModel @Inject constructor(
                 settingsRepository,
                 subjectRepository,
                 attendanceRepository,
-                classScheduleRepository
+                classScheduleRepository,
+                calendarSyncRepository
             )
         }
     }
@@ -202,6 +205,10 @@ class SettingsViewModel @Inject constructor(
 
                 SettingsKeys.BACKUP_AND_RESTORE -> _uiEvent.emit(
                     SettingsUiEvent.Navigate(BackupAndRestoreScreen)
+                )
+
+                SettingsKeys.CALENDAR_INTEGRATION -> _uiEvent.emit(
+                    SettingsUiEvent.Navigate(CalendarIntegrationScreen)
                 )
 
                 SettingsKeys.ABOUT -> _uiEvent.emit(

@@ -38,10 +38,14 @@ class MarkAttendanceWorker(
         val status = when (action) {
             "ATTENDED" -> AttendanceStatus.PRESENT
             "MISSED" -> AttendanceStatus.ABSENT
+            "CANCELLED" -> AttendanceStatus.CANCELLED
             else -> return Result.failure()
         }
 
-        val date = LocalDate.now()
+        // The class's date from the notification; today for notifications posted before this fix.
+        val date = inputData.getString("date")
+            ?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
+            ?: LocalDate.now()
         val record = AttendanceEntity(
             subjectId = subjectId,
             date = date.toString(),

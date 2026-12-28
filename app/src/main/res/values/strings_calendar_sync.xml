@@ -1,0 +1,130 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="calendar_sync_title">Calendar integration</string>
+    <string name="des_calendar_sync">Read your class schedule from a device calendar</string>
+    <string name="calendar_sync_enable">Use calendar integration</string>
+    <string name="calendar_sync_intro">Self Attendance can read events from calendars already on this device, such as a Google Calendar synced to your account. Access is read-only: nothing is written to your calendars, and nothing is uploaded. Your manual timetable keeps working either way.</string>
+
+    <!-- Permission -->
+    <string name="calendar_sync_permission_needed_title">Calendar access needed</string>
+    <string name="calendar_sync_permission_needed">Allow read access to your calendars to choose which ones to use.</string>
+    <string name="calendar_sync_permission_denied">Calendar access was denied. You can allow it in the app\'s system settings.</string>
+    <string name="calendar_sync_grant">Allow access</string>
+    <string name="calendar_sync_open_app_settings">Open app settings</string>
+
+    <!-- Calendars -->
+    <string name="calendar_sync_calendars">Calendars</string>
+    <string name="calendar_sync_calendars_hint">Choose only the calendars that contain your classes, for example a dedicated semester calendar.</string>
+    <string name="calendar_sync_no_calendars">No calendars found on this device.</string>
+    <string name="calendar_sync_not_synced">Not synced to this device, so its classes aren\'t updated</string>
+    <plurals name="calendar_sync_missing_selected">
+        <item quantity="one">%d selected calendar is no longer available on this device.</item>
+        <item quantity="other">%d selected calendars are no longer available on this device.</item>
+    </plurals>
+    <string name="calendar_sync_read_error">Couldn\'t read calendars on this device. Try again.</string>
+    <string name="calendar_sync_retry">Retry</string>
+    <string name="calendar_sync_refresh">Refresh</string>
+    <string name="calendar_sync_refresh_failed">Couldn\'t refresh. Showing the last results that were read.</string>
+
+    <!-- Semester -->
+    <string name="calendar_sync_semester">Semester</string>
+    <string name="calendar_sync_semester_dates">Semester dates</string>
+    <plurals name="calendar_sync_semester_not_set">
+        <item quantity="one">Not set. Showing the next %d day.</item>
+        <item quantity="other">Not set. Showing the next %d days.</item>
+    </plurals>
+    <string name="calendar_sync_semester_hint">Only events between these dates are used, so classes stop when the semester ends.</string>
+    <string name="calendar_sync_pick_semester">Select semester dates</string>
+    <string name="calendar_sync_semester_start">Start date</string>
+    <string name="calendar_sync_semester_end">End date</string>
+    <string name="calendar_sync_semester_choose">Choose a date</string>
+    <string name="calendar_sync_semester_end_before_start">The end date can\'t be before the start date.</string>
+    <plurals name="calendar_sync_semester_too_long">
+        <item quantity="one">Choose a range of up to %d day.</item>
+        <item quantity="other">Choose a range of up to %d days.</item>
+    </plurals>
+    <string name="calendar_sync_clear">Clear</string>
+    <string name="calendar_sync_ok">OK</string>
+    <string name="calendar_sync_cancel">Cancel</string>
+
+    <!-- Event series -->
+    <string name="calendar_sync_events">Class events</string>
+    <string name="calendar_sync_events_hint">Tap an event to link it to a subject or exclude it. Several events, such as a lecture and a recitation, can be linked to the same subject.</string>
+    <string name="calendar_sync_select_calendar_first">Select a calendar to see its events.</string>
+    <string name="calendar_sync_no_events">No timed events in the selected calendars for these dates.</string>
+    <plurals name="calendar_sync_unmapped_count">
+        <item quantity="one">%d event isn\'t linked yet</item>
+        <item quantity="other">%d events aren\'t linked yet</item>
+    </plurals>
+    <string name="calendar_sync_all_mapped">Every event is linked or excluded</string>
+    <plurals name="calendar_sync_hidden_all_day">
+        <item quantity="one">%d all-day event hidden</item>
+        <item quantity="other">%d all-day events hidden</item>
+    </plurals>
+    <string name="calendar_sync_title_identity">Some events can only be matched by their title. If you rename one in your calendar, you\'ll need to link it again.</string>
+    <string name="calendar_sync_untitled">(No title)</string>
+    <plurals name="calendar_sync_occurrences">
+        <item quantity="one">%d occurrence</item>
+        <item quantity="other">%d occurrences</item>
+    </plurals>
+    <string name="calendar_sync_next">Next: %s</string>
+    <string name="calendar_sync_no_upcoming">No upcoming occurrences</string>
+    <plurals name="calendar_sync_more_times">
+        <item quantity="one">+%d more time</item>
+        <item quantity="other">+%d more times</item>
+    </plurals>
+    <string name="calendar_sync_status_unmapped">Not linked</string>
+    <string name="calendar_sync_status_suggested">Suggested: %s</string>
+    <string name="calendar_sync_status_mapped">Linked to %s</string>
+    <string name="calendar_sync_status_excluded">Excluded</string>
+    <string name="calendar_sync_status_subject_deleted">Linked subject was deleted</string>
+    <string name="calendar_sync_how_used">Imported classes show on the Home screen and in each subject\'s calendar and timetable, and get class reminders. They also count when unmarked days are handled automatically, but only for classes imported before they ended; a class cancelled in your calendar is then marked Cancelled. Your calendar is only read, never changed.</string>
+
+    <!-- Imported classes (sync) -->
+    <string name="calendar_sync_imported_header">Imported classes</string>
+    <string name="calendar_sync_sync_now">Sync now</string>
+    <string name="calendar_sync_never_synced">Not synced yet</string>
+    <string name="calendar_sync_last_synced">Last synced %1$s</string>
+    <plurals name="calendar_sync_upcoming_count">
+        <item quantity="one">%d upcoming class</item>
+        <item quantity="other">%d upcoming classes</item>
+    </plurals>
+    <plurals name="calendar_sync_upcoming_cancelled">
+        <item quantity="one">%d cancelled in your calendar</item>
+        <item quantity="other">%d cancelled in your calendar</item>
+    </plurals>
+    <string name="calendar_sync_sync_hint">Sync imports the classes of linked events. A class that disappears from your calendar is marked cancelled, not deleted. Classes that have already started are never changed, and nothing changes if your calendar can\'t be read completely.</string>
+    <string name="calendar_sync_stale">Imported classes haven\'t been updated for more than 3 days and may be out of date. Reminders still use them.</string>
+    <string name="calendar_sync_done">Sync complete. Added: %1$d, changed: %2$d, cancelled: %3$d, removed: %4$d</string>
+    <string name="calendar_sync_failed_not_enabled">Couldn\'t sync: calendar integration is off.</string>
+    <string name="calendar_sync_failed_permission">Couldn\'t sync: calendar access isn\'t allowed. Nothing was changed.</string>
+    <string name="calendar_sync_failed_unavailable">Couldn\'t read your calendars. Nothing was changed; try again later.</string>
+    <string name="calendar_sync_remove_imported">Remove upcoming imported classes</string>
+    <string name="calendar_sync_remove_title">Remove imported classes?</string>
+    <string name="calendar_sync_remove_message">Upcoming classes imported from your calendar will be removed. Past classes, subjects, attendance and your timetable are kept. Linked events are imported again at the next sync unless you unlink them or turn off calendar integration.</string>
+    <string name="calendar_sync_remove">Remove</string>
+    <plurals name="calendar_sync_removed">
+        <item quantity="one">%d imported class removed</item>
+        <item quantity="other">%d imported classes removed</item>
+    </plurals>
+
+    <!-- Mapping sheet -->
+    <string name="calendar_sync_use_suggestion">Link to %s</string>
+    <string name="calendar_sync_existing_subjects">Your subjects</string>
+    <string name="calendar_sync_no_subjects">You haven\'t added any subjects yet.</string>
+    <string name="calendar_sync_new_subject">New subject</string>
+    <string name="calendar_sync_new_subject_name">Subject name</string>
+    <string name="calendar_sync_create_and_link">Create and link</string>
+    <string name="calendar_sync_name_empty">Enter a subject name.</string>
+    <string name="calendar_sync_name_exists">A subject named \"%s\" already exists. Choose it above.</string>
+    <string name="calendar_sync_create_confirm_title">Create subject?</string>
+    <string name="calendar_sync_create_confirm">\"%s\" will be added to your subjects, and this event will be linked to it.</string>
+    <string name="calendar_sync_create">Create</string>
+    <string name="calendar_sync_exclude">Exclude</string>
+    <string name="calendar_sync_include">Include again</string>
+    <string name="calendar_sync_unlink">Unlink</string>
+    <string name="calendar_timetable_imported_header">Upcoming from your calendar</string>
+    <string name="calendar_timetable_cancelled">Cancelled</string>
+    <string name="calendar_timetable_edit">Edit timetable</string>
+    <string name="calendar_timetable_imported_hint">These come from your calendar. To change them, edit the events in your calendar app.</string>
+</resources>

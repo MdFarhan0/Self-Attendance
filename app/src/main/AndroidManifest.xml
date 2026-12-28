@@ -8,6 +8,8 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" tools:node="remove" />
     <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <!-- Optional, read-only calendar integration. WRITE_CALENDAR is intentionally not requested. -->
+    <uses-permission android:name="android.permission.READ_CALENDAR" />
 
     <application
         android:name=".App"
@@ -72,15 +74,15 @@
                 <action android:name="in.hridayan.driftly.TIMETABLE_ALARM" />
             </intent-filter>
         </receiver>
-        
+
+        <!-- Reminders for classes imported from the device calendar (optional calendar sync). -->
         <receiver
-            android:name=".notification.BootCompletedReceiver"
+            android:name=".calendarsync.reminders.CalendarSessionAlarmReceiver"
             android:enabled="true"
             android:exported="false">
             <intent-filter>
                 <action android:name="android.intent.action.BOOT_COMPLETED" />
                 <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
-                <action android:name="android.intent.action.QUICKBOOT_POWERON" />
             </intent-filter>
         </receiver>
 

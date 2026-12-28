@@ -13,8 +13,9 @@ interface SubjectDao {
     @Query("SELECT * FROM subjects ORDER BY orderIndex ASC, id ASC")
     fun getAllSubjects(): Flow<List<SubjectEntity>>
 
+    // Nullable: the subject may be deleted while a screen is still observing it.
     @Query("SELECT * FROM subjects WHERE id = :id")
-    fun getSubjectById(id: Int): Flow<SubjectEntity>
+    fun getSubjectById(id: Int): Flow<SubjectEntity?>
 
     @Insert(onConflict = OnConflictStrategy.Companion.REPLACE)
     suspend fun insertSubject(subject: SubjectEntity)
